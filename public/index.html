@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎨 دیوار گرافیتی v4</title>
+<style>
+  body {
+    font-family: monospace;
+    background: #eee;
+    margin: 0;
+    padding: 10px;
+    text-align: center;
+  }
+  h1 { margin: 4px 0; }
+  h2, h3, h4 { margin: 6px 0; }
+  .box {
+    border: 1px solid #000;
+    padding: 10px;
+    background: #fff;
+    box-sizing: border-box;
+    display: inline-block;
+    text-align: center;
+    max-width: 420px;
+  }
+  .hidden { display: none !important; }
+  input, button {
+    font-family: monospace;
+    margin: 2px;
+    padding: 3px;
+  }
+  button { cursor: pointer; }
+  .screen {
+    position: fixed;
+    inset: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    box-sizing: border-box;
+    background: #eee;
+    z-index: 1;
+  }
+  #canvasScreen {
+    background: #fff;
+    justify-content: flex-start;
+    padding: 0;
+  }
+  #canvasArea {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 100vh;
+    cursor: crosshair;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  /* گرافیتی روی دیوار */
+  .painted {
+    position: absolute;
+    display: grid;
+    grid-template-columns: repeat(16, 4px);
+    grid-template-rows: repeat(16, 4px);
+    gap: 0;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .painted .px {
+    width: 4px;
+    height: 4px;
+    opacity: 0;
+    transform: scale(0);
+  }
+  @keyframes pixelPaint {
+    0%   { opacity: 0; transform: scale(0.2); }
+    60%  { opacity: 1; transform: scale(1.25); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  .painted .px.paint {
+    animation: pixelPaint .22s ease-out forwards;
+  }
+  /* برچسب زیر گرافیتی */
+  .painted .label {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    font-size: 9px;
+    background: rgba(255,255,255,.85);
+    border: 1px solid #333;
+    padding: 1px 3px;
+    white-space: nowrap;
+    pointer-events: none;
+    display: none;
+  }
+  .painted:hover .label { display: block; }
+
+  /* گرید طراحی */
+  #grid {
+    display: grid;
+    grid-template-columns: repeat(16, 18px);
+    gap: 1px;
+    background: #000;
+    width: fit-content;
+    margin: 6px auto;
+  }
+  #grid div { width: 18px; height: 18px; background: #fff; cursor: pointer; }
+
+  .paletteRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: center;
+    align-items: center;
+    margin: 4px 0;
+  }
+  .swatch {
+    width: 22px; height: 22px;
+    border: 1px solid #000;
+    cursor: pointer;
+  }
+  .swatch.active { outline: 2px solid red; outline-offset: 1px; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    width: 100%;
+    background: #fff;
+    border-bottom: 1px solid #000;
+    padding: 6px;
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+    font-size: 13px;
+  }
+  .topbar .spacer { flex: 1; }
+  .pill { border: 1px solid #000; padding: 2px 6px; font-size: 12px; }
+
+  #gangMembersList { list-style: none; padding: 0; margin: 6px 0; }
+  #gangMembersList li {
+    font-size: 13px;
+    border-bottom: 1px dashed #999;
+    padding: 3px 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    justify-content: space-between;
+  }
+  #gangMembersList li .role { font-size: 10px; color: #666; }
+  #gangMembersList li .actions { display: flex; gap: 2px; }
+  #gangMembersList li .actions button { font-size: 10px; padding: 1px 4px; }
+  .small { font-size: 11px; color: #555; }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 10px;
+    box-sizing: border-box;
+  }
+  .modal .box { max-height: 85vh; overflow: auto; }
+  .danger { background: #ffd5d5; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════ ۱) ثبت‌نام ══════════════ -->
+<div id="screenAuth" class="screen">
+  <h1>🎨 دیوار گرافیتی</h1>
+  <div class="box">
+    <h3>ورود / ثبت‌نام</h3>
+    <input id="authName" placeholder="اسم">
+    <input id="authPass" type="password" placeholder="رمز">
+    <br>
+    <button onclick="doRegister()">ثبت‌نام</button>
+    <button onclick="doLogin()">ورود</button>
+    <p id="authMsg" style="color:red;font-size:12px"></p>
+  </div>
+</div>
+
+<!-- ══════════════ ۲) طراحی ══════════════ -->
+<div id="screenDraw" class="screen hidden">
+  <h1>🎨 گرافیتی‌تو بکش</h1>
+  <div class="box">
+    <div class="paletteRow" id="paletteRow"></div>
+    <div class="paletteRow">
+      <label style="font-size:12px">رنگ دلخواه:</label>
+      <input type="color" id="customColor" value="#ff0066">
+      <button onclick="pickCustom()">انتخاب</button>
+    </div>
+    <div class="paletteRow">
+      <button onclick="undo()" title="Ctrl+Z">⬅ برگشت</button>
+      <button onclick="redo()" title="Ctrl+Y">➡ جلو</button>
+      <button onclick="toggleEraser()" id="eraserBtn">🧽 پاک‌کن</button>
+      <button onclick="clearGrid()">🗑 همه</button>
+    </div>
+    <p class="small" id="drawStatus">حداقل ۵ پیکسل رنگی بزن تا بتونی ثبت کنی.</p>
+    <div id="grid"></div>
+    <button onclick="submitGraffiti()" id="submitBtn" style="margin-top:8px;padding:6px 16px" disabled>✔ ثبت گرافیتی</button>
+    <p id="drawMsg" style="color:red;font-size:12px"></p>
+  </div>
+</div>
+
+<!-- ══════════════ ۳) انتخاب تنها/گنگ ══════════════ -->
+<div id="screenChoice" class="screen hidden">
+  <h1>چطوری کار می‌کنی؟</h1>
+  <div class="box">
+    <p>تنها کار می‌کنی یا گنگ می‌سازی؟</p>
+    <button onclick="chooseSolo()" style="padding:8px 20px">🎨 تنها</button>
+    <button onclick="chooseGang()" style="padding:8px 20px">👥 گنگ</button>
+  </div>
+</div>
+
+<!-- ══════════════ ۴) ساخت گنگ ══════════════ -->
+<div id="screenGang" class="screen hidden">
+  <h1>👥 ساخت گنگ</h1>
+  <div class="box">
+    <input id="gangName" placeholder="اسم گنگ">
+    <button onclick="createGang()">ساخت گنگ</button>
+    <p id="gangMsg" style="color:red;font-size:12px"></p>
+
+    <div id="gangManage" class="hidden">
+      <hr>
+      <p>اعضای گنگ:</p>
+      <ul id="gangMembersList"></ul>
+      <input id="inviteName" placeholder="اسم بازیکن">
+      <button onclick="addMember()">➕ اضافه کن</button>
+      <p id="inviteMsg" style="color:red;font-size:12px"></p>
+      <hr>
+      <button onclick="enterGangCanvas()" style="padding:6px 16px">🚀 برو به دیوار گنگ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ ۵) صفحه سفید ══════════════ -->
+<div id="screenCanvas" class="screen hidden" style="display:none">
+  <div class="topbar">
+    <span class="pill">👤 <b id="canvasWho"></b></span>
+    <span class="pill" id="canvasMode">—</span>
+    <span class="pill" id="cooldownPill">آماده ✅</span>
+    <span class="spacer"></span>
+    <button onclick="openDrawFromCanvas()" id="redrawBtn">🎨 طراحی جدید</button>
+    <button onclick="openGangMenu()" id="gangMenuBtn">👥 گنگ</button>
+    <button onclick="doLogout()">خروج</button>
+  </div>
+  <div id="canvasArea"></div>
+</div>
+
+<!-- ══════════════ منوی گنگ ══════════════ -->
+<div id="gangMenuModal" class="modal hidden">
+  <div class="box">
+    <h3>👥 گنگ</h3>
+    <div id="gangMenuNoGang">
+      <button onclick="menuCreateGang()">ساخت گنگ</button>
+      <button onclick="menuJoinGang()">عضو شدن در گنگ</button>
+    </div>
+    <div id="gangMenuHasGang" class="hidden">
+      <p>تو عضو گنگ <b id="gangMenuLabel"></b> هستی.</p>
+      <button onclick="openGangPanel()">⚙️ پنل مدیریت گنگ</button>
+      <button onclick="leaveGang()" class="danger">🚪 خروج از گنگ</button>
+    </div>
+    <hr>
+    <button onclick="closeGangMenu()">بستن</button>
+  </div>
+</div>
+
+<!-- ══════════════ پنل مدیریت گنگ ══════════════ -->
+<div id="gangPanelModal" class="modal hidden">
+  <div class="box" style="max-width:500px">
+    <h3>⚙️ مدیریت گنگ <span id="gangPanelName"></span></h3>
+    <p class="small" id="gangPanelRole"></p>
+    <ul id="gangPanelMembers"></ul>
+    <div id="gangPanelOwnerActions">
+      <hr>
+      <h4>عملیات مالک</h4>
+      <button onclick="deleteGang()" class="danger">🗑 حذف کل گنگ</button>
+    </div>
+    <hr>
+    <button onclick="closeGangPanel()">بستن</button>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════
+   ثابت‌ها و ذخیره‌سازی
+   ══════════════════════════════════════════════════ */
+const DB_KEY = 'graffitiGameDB_v4';
+const GRID_SIZE = 16;
+const TOTAL = GRID_SIZE * GRID_SIZE;
+const WHITE = '#ffffff';
+const MIN_PIXELS = 5;
+
+function loadDB() {
+  return JSON.parse(localStorage.getItem(DB_KEY)) || {
+    users: [],       // { id, name, pass, gangId, soloDraft, hasSoloGraffiti }
+    gangs: [],       // { id, name, leaderId, admins:[], members:[], pixels }
+    graffitis: [],   // { id, userId, gangId, x, y, pixels, createdAt, meta:{name, mode, gangName} }
+    currentUser: null,
+    nextId: 1
+  };
+}
+function saveDB(db) { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+function nid(db) { return db.nextId++; }
+function $(id) { return document.getElementById(id); }
+function show(id) { $(id).classList.remove('hidden'); $(id).style.display = 'flex'; }
+function hide(id) { $(id).classList.add('hidden'); $(id).style.display = 'none'; }
+
+/* ══════════════════════════════════════════════════
+   State
+   ══════════════════════════════════════════════════ */
+let currentColor = '#000000';
+let gridData = Array(TOTAL).fill(WHITE);
+let pendingGraffiti = null;
+let cooldownUntil = 0;
+let cooldownTimer = null;
+let history = [];      // برای undo/redo
+let historyIndex = -1;
+let eraserMode = false;
+let canvasMode = 'solo';
+
+/* ══════════════════════════════════════════════════
+   Auth
+   ══════════════════════════════════════════════════ */
+function doRegister() {
+  const db = loadDB();
+  const name = $('authName').value.trim();
+  const pass = $('authPass').value;
+  const msg = $('authMsg');
+  if (name.length < 2) { msg.textContent = 'اسم حداقل ۲ حرف'; return; }
+  if (!pass) { msg.textContent = 'رمز خالی نباشه'; return; }
+  if (db.users.find(u => u.name === name)) { msg.textContent = 'این اسم گرفته شده'; return; }
+  const u = { id: nid(db), name, pass, gangId: null, soloDraft: null, hasSoloGraffiti: false };
+  db.users.push(u);
+  db.currentUser = u.id;
+  saveDB(db);
+  goToDraw();
+}
+function doLogin() {
+  const db = loadDB();
+  const name = $('authName').value.trim();
+  const pass = $('authPass').value;
+  const msg = $('authMsg');
+  const u = db.users.find(u => u.name === name && u.pass === pass);
+  if (!u) { msg.textContent = 'نام یا رمز اشتباه'; return; }
+  db.currentUser = u.id;
+  saveDB(db);
+  goToDraw();
+}
+function doLogout() {
+  stopCooldownTimer();
+  const db = loadDB();
+  db.currentUser = null;
+  saveDB(db);
+  ['screenCanvas','screenGang','screenChoice','screenDraw',
+   'gangMenuModal','gangPanelModal'].forEach(hide);
+  show('screenAuth');
+}
+
+/* ══════════════════════════════════════════════════
+   طراحی + Undo/Redo + Eyedropper + Eraser
+   ══════════════════════════════════════════════════ */
+const PALETTE = ['#000000','#e74c3c','#e67e22','#f1c40f','#2ecc71',
+                 '#1abc9c','#3498db','#9b59b6','#e84393','#8d5524','#7f8c8d'];
+
+function goToDraw() {
+  hide('screenAuth');
+  show('screenDraw');
+  buildPalette();
+
+  // اگه کاربر قبلاً طرح ثبت کرده باشه، اجازه‌ی طراحی مجدد نداره
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  if (me && me.soloDraft && me.soloDraft.length === TOTAL) {
+    // کاربر قبلاً طرح داره → برو مستقیم به انتخاب
+    pendingGraffiti = [...me.soloDraft];
+    hide('screenDraw');
+    show('screenChoice');
+    return;
+  }
+
+  gridData = Array(TOTAL).fill(WHITE);
+  history = [ [...gridData] ];
+  historyIndex = 0;
+  eraserMode = false;
+  $('eraserBtn').style.background = '';
+  buildGrid();
+  updateDrawStatus();
+}
+
+function buildPalette() {
+  const row = $('paletteRow');
+  row.innerHTML = '';
+  PALETTE.forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'swatch' + (c === currentColor ? ' active' : '');
+    d.style.background = c;
+    d.onclick = () => {
+      currentColor = c;
+      eraserMode = false;
+      $('eraserBtn').style.background = '';
+      document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+      d.classList.add('active');
+    };
+    row.appendChild(d);
+  });
+}
+function pickCustom() {
+  currentColor = $('customColor').value;
+  eraserMode = false;
+  $('eraserBtn').style.background = '';
+  document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+}
+function toggleEraser() {
+  eraserMode = !eraserMode;
+  $('eraserBtn').style.background = eraserMode ? '#ffe0a0' : '';
+}
+function buildGrid() {
+  const g = $('grid');
+  g.innerHTML = '';
+  for (let i = 0; i < TOTAL; i++) {
+    const cell = document.createElement('div');
+    cell.style.background = gridData[i];
+    cell.dataset.idx = i;
+    cell.onclick = () => paintCell(i);
+    cell.oncontextmenu = (e) => {
+      // کلیک راست → انتخاب رنگ همون خونه (eyedropper)
+      e.preventDefault();
+      if (gridData[i].toLowerCase() !== WHITE) {
+        currentColor = gridData[i];
+        eraserMode = false;
+        $('eraserBtn').style.background = '';
+        document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+        $('customColor').value = currentColor;
+      }
+    };
+    g.appendChild(cell);
+  }
+}
+function paintCell(i) {
+  const newColor = eraserMode ? WHITE : currentColor;
+  if (gridData[i] === newColor) return;
+  gridData[i] = newColor;
+  // به‌روزرسانی سلول
+  const cells = $('grid').children;
+  if (cells[i]) cells[i].style.background = newColor;
+  // ثبت در history
+  pushHistory();
+  updateDrawStatus();
+}
+function pushHistory() {
+  // حذف redoها
+  history = history.slice(0, historyIndex + 1);
+  history.push([...gridData]);
+  if (history.length > 200) history.shift();
+  historyIndex = history.length - 1;
+}
+function undo() {
+  if (historyIndex <= 0) return;
+  historyIndex--;
+  gridData = [...history[historyIndex]];
+  refreshGridFromData();
+  updateDrawStatus();
+}
+function redo() {
+  if (historyIndex >= history.length - 1) return;
+  historyIndex++;
+  gridData = [...history[historyIndex]];
+  refreshGridFromData();
+  updateDrawStatus();
+}
+function refreshGridFromData() {
+  const cells = $('grid').children;
+  for (let i = 0; i < TOTAL; i++) {
+    if (cells[i]) cells[i].style.background = gridData[i];
+  }
+}
+function clearGrid() {
+  gridData = Array(TOTAL).fill(WHITE);
+  pushHistory();
+  refreshGridFromData();
+  updateDrawStatus();
+}
+function coloredCount() {
+  return gridData.filter(c => c.toLowerCase() !== WHITE).length;
+}
+function updateDrawStatus() {
+  const n = coloredCount();
+  const ok = n >= MIN_PIXELS;
+  $('submitBtn').disabled = !ok;
+  $('drawStatus').textContent = ok
+    ? `✅ ${n} پیکسل رنگی — می‌تونی ثبت کنی.`
+    : `حداقل ${MIN_PIXELS} پیکسل رنگی بزن (الان ${n}).`;
+}
+
+/* کیبورد */
+document.addEventListener('keydown', (e) => {
+  if (!$('screenDraw') || $('screenDraw').classList.contains('hidden')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    if (e.shiftKey) redo(); else undo();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+    e.preventDefault();
+    redo();
+  }
+});
+
+/* ══════════════════════════════════════════════════
+   ثبت → انتخاب
+   ══════════════════════════════════════════════════ */
+function submitGraffiti() {
+  if (coloredCount() < MIN_PIXELS) {
+    $('drawMsg').textContent = `حداقل ${MIN_PIXELS} پیکسل رنگ کن!`;
+    return;
+  }
+  $('drawMsg').textContent = '';
+  pendingGraffiti = [...gridData];
+  hide('screenDraw');
+  show('screenChoice');
+}
+
+function chooseSolo() {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  if (me.gangId) {
+    alert('تو عضو گنگی — فقط می‌تونی گرافیتی گنگ بزنی.');
+    return;
+  }
+  // اگه قبلاً طرح تنهایی ثبت کرده، اجازه نمی‌دیم
+  if (me.soloDraft && me.soloDraft.length === TOTAL) {
+    // از قبل داره → مستقیم برو
+    hide('screenChoice');
+    enterCanvasScreen('solo');
+    return;
+  }
+  me.soloDraft = pendingGraffiti;
+  saveDB(db);
+  hide('screenChoice');
+  enterCanvasScreen('solo');
+}
+
+function chooseGang() {
+  hide('screenChoice');
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+
+  if (me.gangId) {
+    // از قبل عضو گنگ → طرح جدید = طرح گنگ
+    const gang = db.gangs.find(g => g.id === me.gangId);
+    // فقط مالک یا مدیر می‌تونن طرح گنگ رو عوض کنن
+    if (!canManageGang(gang, me)) {
+      alert('فقط مالک یا مدیر گنگ می‌تونه طرح گنگ رو بذاره.');
+      // برگرد به انتخاب
+      show('screenChoice');
+      return;
+    }
+    gang.pixels = pendingGraffiti;
+    saveDB(db);
+    enterCanvasScreen('gang');
+    return;
+  }
+
+  me.soloDraft = pendingGraffiti;
+  saveDB(db);
+  show('screenGang');
+  $('gangManage').classList.add('hidden');
+  $('gangName').value = '';
+  $('gangMsg').textContent = '';
+}
+
+function canManageGang(gang, user) {
+  return gang.leaderId === user.id || gang.admins.includes(user.id);
+}
+
+/* ══════════════════════════════════════════════════
+   گنگ
+   ══════════════════════════════════════════════════ */
+function createGang() {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const name = $('gangName').value.trim();
+  const msg = $('gangMsg');
+  if (name.length < 2) { msg.textContent = 'اسم گنگ حداقل ۲ حرف'; return; }
+  if (db.gangs.find(g => g.name === name)) { msg.textContent = 'این اسم گنگ گرفته شده'; return; }
+
+  const gang = {
+    id: nid(db), name, leaderId: me.id,
+    admins: [],
+    members: [me.id],
+    pixels: me.soloDraft || null
+  };
+  db.gangs.push(gang);
+  me.gangId = gang.id;
+  saveDB(db);
+
+  msg.textContent = '';
+  $('gangManage').classList.remove('hidden');
+  renderGangMembers();
+}
+
+function renderGangMembers() {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  const list = $('gangMembersList');
+  list.innerHTML = '';
+  gang.members.forEach(uid => {
+    const u = db.users.find(x => x.id === uid);
+    const li = document.createElement('li');
+    const role = u.id === gang.leaderId ? 'رئیس' : gang.admins.includes(u.id) ? 'مدیر' : 'عضو';
+    li.innerHTML = `<span>${u.name} <span class="role">(${role})</span></span>`;
+    list.appendChild(li);
+  });
+}
+
+function addMember() {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  if (!canManageGang(gang, me)) { $('inviteMsg').textContent = 'اجازه نداری'; return; }
+  const tname = $('inviteName').value.trim();
+  const msg = $('inviteMsg');
+  const target = db.users.find(u => u.name === tname);
+  if (!target) { msg.textContent = 'بازیکن پیدا نشد'; return; }
+  if (target.gangId) { msg.textContent = 'اون بازیکن قبلاً عضو گنگه'; return; }
+  if (gang.members.includes(target.id)) { msg.textContent = 'قبلاً عضو شده'; return; }
+  gang.members.push(target.id);
+  target.gangId = gang.id;
+  saveDB(db);
+  msg.textContent = '';
+  $('inviteName').value = '';
+  renderGangMembers();
+}
+
+function enterGangCanvas() {
+  hide('screenGang');
+  enterCanvasScreen('gang');
+}
+
+/* ══════════════════════════════════════════════════
+   صفحه سفید
+   ══════════════════════════════════════════════════ */
+function enterCanvasScreen(mode) {
+  ['screenChoice','screenDraw','screenAuth','screenGang',
+   'gangMenuModal','gangPanelModal'].forEach(hide);
+
+  canvasMode = mode;
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = me.gangId ? db.gangs.find(g => g.id === me.gangId) : null;
+
+  $('canvasWho').textContent = me.name;
+  $('canvasMode').textContent = mode === 'solo'
+    ? '🎨 تنها'
+    : '👥 گنگ: ' + (gang ? gang.name : '—');
+
+  // دکمه طراحی جدید فقط اگه کاربر طرح نداره یا گنگه
+  const canDraw = mode === 'solo'
+    ? !(me.soloDraft && me.soloDraft.length === TOTAL)
+    : canManageGang(gang, me);
+  $('redrawBtn').style.display = canDraw ? '' : 'none';
+
+  const area = $('canvasArea');
+  area.innerHTML = '';
+  const relevant = db.graffitis.filter(g =>
+    mode === 'solo' ? (g.userId === me.id && !g.gangId) : (g.gangId === gang.id)
+  );
+  relevant.forEach(g => paintAt(g.x, g.y, g.pixels, false, g.meta));
+
+  show('screenCanvas');
+  $('screenCanvas').style.display = 'flex';
+  area.onclick = (e) => {
+    if (e.target !== area) return;
+    onCanvasClick(e, mode);
+  };
+
+  updateCooldownUI();
+}
+
+function openDrawFromCanvas() {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  // فقط اگه طرح تنهایی نداره
+  if (canvasMode === 'solo' && me.soloDraft && me.soloDraft.length === TOTAL) return;
+  goToDrawFresh();
+}
+
+function goToDrawFresh() {
+  hide('screenCanvas');
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  // پاک کردن طرح قبلی اگه هست (فقط برای مدیر گنگ که می‌خواد طرح گنگ رو عوض کنه)
+  if (me.gangId && canvasMode === 'gang') {
+    // طرح گنگ توسط مدیر قابل تغییره — به draft موقت منتقل می‌کنیم
+    // ولی soloDraft رو دست نمی‌زنیم
+  }
+  show('screenDraw');
+  buildPalette();
+  gridData = Array(TOTAL).fill(WHITE);
+  history = [ [...gridData] ];
+  historyIndex = 0;
+  eraserMode = false;
+  $('eraserBtn').style.background = '';
+  buildGrid();
+  updateDrawStatus();
+}
+
+/* ══════════════════════════════════════════════════
+   کلیک → گرافیتی با انیمیشن
+   ══════════════════════════════════════════════════ */
+function onCanvasClick(e, mode) {
+  if (Date.now() < cooldownUntil) return;
+
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = me.gangId ? db.gangs.find(g => g.id === me.gangId) : null;
+
+  let pixels, meta;
+  if (mode === 'gang') {
+    if (!gang || !gang.pixels) {
+      alert('گنگ هنوز گرافیتی نداره.');
+      return;
+    }
+    pixels = gang.pixels;
+    meta = { name: gang.name, mode: 'gang', gangName: gang.name, gangId: gang.id };
+  } else {
+    if (!me.soloDraft) { alert('طرح گرافیتی نداری.'); return; }
+    pixels = me.soloDraft;
+    meta = { name: me.name, mode: 'solo', userId: me.id };
+  }
+
+  const area = $('canvasArea');
+  const rect = area.getBoundingClientRect();
+  let x = e.clientX - rect.left - 32;
+  let y = e.clientY - rect.top - 32;
+  // clamp
+  x = Math.max(0, Math.min(x, area.clientWidth - 64));
+  y = Math.max(0, Math.min(y, area.clientHeight - 64));
+
+  const g = {
+    id: nid(db),
+    userId: mode === 'solo' ? me.id : null,
+    gangId: mode === 'gang' ? gang.id : null,
+    x, y, pixels: [...pixels],
+    createdAt: Date.now(),
+    meta
+  };
+  db.graffitis.push(g);
+  saveDB(db);
+
+  paintAt(x, y, pixels, true, meta, g.id);
+  startCooldown(60);
+}
+
+/* ────────────────────────────────────────────────
+   رسم گرافیتی — سفید شفاف + انیمیشن + برچسب
+   ──────────────────────────────────────────────── */
+function paintAt(x, y, pixels, animate, meta, graffitiId) {
+  const area = $('canvasArea');
+  const el = document.createElement('div');
+  el.className = 'painted';
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  el.dataset.id = graffitiId;
+
+  for (let i = 0; i < pixels.length; i++) {
+    const color = pixels[i];
+    const cell = document.createElement('div');
+    cell.className = 'px';
+    const isWhite = color.toLowerCase() === WHITE;
+    if (isWhite) {
+      cell.style.background = 'transparent';
+    } else {
+      cell.style.background = color;
+    }
+    if (animate && !isWhite) {
+      const col = i % GRID_SIZE;
+      const row = Math.floor(i / GRID_SIZE);
+      const delay = ((GRID_SIZE - 1 - col) * 18) + (row * 6);
+      cell.style.animationDelay = delay + 'ms';
+      requestAnimationFrame(() => cell.classList.add('paint'));
+    } else if (!isWhite) {
+      cell.style.opacity = '1';
+      cell.style.transform = 'scale(1)';
+    }
+    el.appendChild(cell);
+  }
+
+  // برچسب
+  if (meta) {
+    const label = document.createElement('div');
+    label.className = 'label';
+    const modeTxt = meta.mode === 'gang' ? 'گنگ: ' + meta.gangName : 'تنها';
+    label.textContent = `${meta.name} — ${modeTxt}`;
+    el.appendChild(label);
+  }
+
+  // دابل‌کلیک برای حذف گرافیتی خودت
+  el.ondblclick = (ev) => {
+    ev.stopPropagation();
+    const db = loadDB();
+    const me = db.users.find(u => u.id === db.currentUser);
+    const g = db.graffitis.find(x => x.id === graffitiId);
+    if (!g) return;
+    const mine = (g.userId === me.id) || (me.gangId && g.gangId === me.gangId && canManageGang(db.gangs.find(x => x.id === me.gangId), me));
+    if (!mine) { alert('این گرافیتی مال تو نیست'); return; }
+    if (!confirm('این گرافیتی حذف بشه؟')) return;
+    db.graffitis = db.graffitis.filter(x => x.id !== graffitiId);
+    saveDB(db);
+    el.remove();
+  };
+
+  area.appendChild(el);
+}
+
+/* ══════════════════════════════════════════════════
+   Cooldown
+   ══════════════════════════════════════════════════ */
+function startCooldown(seconds) {
+  cooldownUntil = Date.now() + seconds * 1000;
+  updateCooldownUI();
+  stopCooldownTimer();
+  cooldownTimer = setInterval(() => {
+    if (Date.now() >= cooldownUntil) {
+      stopCooldownTimer();
+      cooldownUntil = 0;
+    }
+    updateCooldownUI();
+  }, 500);
+}
+function stopCooldownTimer() {
+  if (cooldownTimer) { clearInterval(cooldownTimer); cooldownTimer = null; }
+}
+function updateCooldownUI() {
+  const pill = $('cooldownPill');
+  if (!pill) return;
+  const remain = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+  if (remain > 0) {
+    pill.textContent = '⏳ ' + remain + ' ثانیه';
+    pill.style.background = '#ffe0e0';
+  } else {
+    pill.textContent = 'آماده ✅';
+    pill.style.background = '#e0ffe0';
+  }
+}
+
+/* ══════════════════════════════════════════════════
+   منوی گنگ
+   ══════════════════════════════════════════════════ */
+function openGangMenu() {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const has = !!me.gangId;
+  $('gangMenuNoGang').classList.toggle('hidden', has);
+  $('gangMenuHasGang').classList.toggle('hidden', !has);
+  if (has) {
+    const g = db.gangs.find(x => x.id === me.gangId);
+    $('gangMenuLabel').textContent = g.name;
+  }
+  show('gangMenuModal');
+}
+function closeGangMenu() { hide('gangMenuModal'); }
+
+function menuCreateGang() {
+  closeGangMenu();
+  hide('screenCanvas');
+  show('screenGang');
+  $('gangManage').classList.add('hidden');
+  $('gangName').value = '';
+  $('gangMsg').textContent = '';
+}
+function menuJoinGang() {
+  const name = prompt('اسم گنگی که می‌خوای عضو شی:');
+  if (!name) return;
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.name === name.trim());
+  if (!gang) { alert('گنگ پیدا نشد'); return; }
+  if (me.gangId) { alert('تو قبلاً عضو گنگی'); return; }
+  gang.members.push(me.id);
+  me.gangId = gang.id;
+  saveDB(db);
+  closeGangMenu();
+  enterCanvasScreen('gang');
+}
+
+/* ══════════════════════════════════════════════════
+   پنل مدیریت گنگ
+   ══════════════════════════════════════════════════ */
+function openGangPanel() {
+  closeGangMenu();
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  if (!gang) return;
+
+  $('gangPanelName').textContent = gang.name;
+  const isOwner = gang.leaderId === me.id;
+  const isAdmin = gang.admins.includes(me.id);
+  $('gangPanelRole').textContent = isOwner ? 'مالک گنگ' : isAdmin ? 'مدیر گنگ' : 'عضو';
+  $('gangPanelOwnerActions').classList.toggle('hidden', !isOwner);
+
+  const ul = $('gangPanelMembers');
+  ul.innerHTML = '';
+  gang.members.forEach(uid => {
+    const u = db.users.find(x => x.id === uid);
+    const role = u.id === gang.leaderId ? 'مالک' : gang.admins.includes(u.id) ? 'مدیر' : 'عضو';
+    const li = document.createElement('li');
+
+    const info = document.createElement('span');
+    info.innerHTML = `${u.name} <span class="role">(${role})</span>`;
+    li.appendChild(info);
+
+    const actions = document.createElement('span');
+    actions.className = 'actions';
+
+    if (isOwner && u.id !== me.id) {
+      // انتقال مالکیت
+      const btnOwner = document.createElement('button');
+      btnOwner.textContent = '👑 مالک';
+      btnOwner.title = 'انتقال مالکیت';
+      btnOwner.onclick = () => transferOwnership(u.id);
+      actions.appendChild(btnOwner);
+
+      // مدیر کردن / برداشتن مدیر
+      const btnAdmin = document.createElement('button');
+      if (gang.admins.includes(u.id)) {
+        btnAdmin.textContent = '❌ مدیر';
+        btnAdmin.title = 'برداشتن مدیر';
+        btnAdmin.onclick = () => demoteAdmin(u.id);
+      } else {
+        btnAdmin.textContent = '⭐ مدیر';
+        btnAdmin.title = 'مدیر کن';
+        btnAdmin.onclick = () => promoteAdmin(u.id);
+      }
+      actions.appendChild(btnAdmin);
+
+      // اخراج
+      const btnKick = document.createElement('button');
+      btnKick.textContent = '🚪 اخراج';
+      btnKick.className = 'danger';
+      btnKick.onclick = () => kickMember(u.id);
+      actions.appendChild(btnKick);
+    } else if ((isAdmin || isOwner) && u.id !== me.id && !gang.admins.includes(u.id) && u.id !== gang.leaderId) {
+      // مدیر می‌تونه اعضای عادی رو اخراج کنه
+      const btnKick = document.createElement('button');
+      btnKick.textContent = '🚪 اخراج';
+      btnKick.className = 'danger';
+      btnKick.onclick = () => kickMember(u.id);
+      actions.appendChild(btnKick);
+    }
+
+    li.appendChild(actions);
+    ul.appendChild(li);
+  });
+
+  show('gangPanelModal');
+}
+function closeGangPanel() { hide('gangPanelModal'); }
+
+function transferOwnership(targetId) {
+  if (!confirm('مالکیت گنگ به این شخص منتقل بشه؟ تو دیگه مالک نمی‌مونی.')) return;
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  if (gang.leaderId !== me.id) return;
+  gang.leaderId = targetId;
+  gang.admins = gang.admins.filter(x => x !== targetId);
+  saveDB(db);
+  openGangPanel();
+}
+
+function promoteAdmin(targetId) {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  if (gang.leaderId !== me.id) return;
+  if (!gang.admins.includes(targetId)) gang.admins.push(targetId);
+  saveDB(db);
+  openGangPanel();
+}
+
+function demoteAdmin(targetId) {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  if (gang.leaderId !== me.id) return;
+  gang.admins = gang.admins.filter(x => x !== targetId);
+  saveDB(db);
+  openGangPanel();
+}
+
+function kickMember(targetId) {
+  if (!confirm('این عضو اخراج بشه؟')) return;
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  const target = db.users.find(u => u.id === targetId);
+  if (!target) return;
+  // مالک نمی‌تونه اخراج بشه
+  if (targetId === gang.leaderId) { alert('مالک قابل اخراج نیست'); return; }
+  // مدیر نمی‌تونه مدیر/مالک رو اخراج کنه
+  if (!gang.admins.includes(me.id) && gang.leaderId !== me.id) {
+    if (gang.admins.includes(targetId)) { alert('مدیر قابل اخراج نیست'); return; }
+  }
+  gang.members = gang.members.filter(x => x !== targetId);
+  gang.admins = gang.admins.filter(x => x !== targetId);
+  target.gangId = null;
+  saveDB(db);
+  openGangPanel();
+}
+
+function leaveGang() {
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  if (!gang) return;
+  if (gang.leaderId === me.id) {
+    if (!confirm('تو مالک گنگی. اگه خارج شی، گنگ منحل می‌شه. مطمئنی؟')) return;
+    // منحل کردن گنگ
+    db.gangs = db.gangs.filter(g => g.id !== gang.id);
+    gang.members.forEach(uid => {
+      const u = db.users.find(x => x.id === uid);
+      if (u) u.gangId = null;
+    });
+  } else {
+    if (!confirm('از گنگ خارج شی؟')) return;
+    gang.members = gang.members.filter(x => x !== me.id);
+    gang.admins = gang.admins.filter(x => x !== me.id);
+    me.gangId = null;
+  }
+  saveDB(db);
+  closeGangMenu();
+  closeGangPanel();
+  // برگشت به گرافیتی تنهایی
+  if (me.soloDraft && me.soloDraft.length === TOTAL) {
+    enterCanvasScreen('solo');
+  } else {
+    hide('screenCanvas');
+    goToDraw();
+  }
+}
+
+function deleteGang() {
+  if (!confirm('کل گنگ حذف بشه؟ این عمل برگشت‌پذیر نیست.')) return;
+  const db = loadDB();
+  const me = db.users.find(u => u.id === db.currentUser);
+  const gang = db.gangs.find(g => g.id === me.gangId);
+  if (!gang || gang.leaderId !== me.id) return;
+  db.gangs = db.gangs.filter(g => g.id !== gang.id);
+  gang.members.forEach(uid => {
+    const u = db.users.find(x => x.id === uid);
+    if (u) u.gangId = null;
+  });
+  saveDB(db);
+  closeGangPanel();
+  closeGangMenu();
+  if (me.soloDraft && me.soloDraft.length === TOTAL) {
+    enterCanvasScreen('solo');
+  } else {
+    hide('screenCanvas');
+    goToDraw();
+  }
+}
+
+/* ══════════════════════════════════════════════════
+   شروع
+   ══════════════════════════════════════════════════ */
+(function init() { show('screenAuth'); })();
+</script>
+</body>
+</html>
