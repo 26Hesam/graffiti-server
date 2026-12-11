@@ -6,7 +6,7 @@
 <title>🎨 دیوار گرافیتی آنلاین</title>
 <style>
   body { font-family: monospace; background: #eee; margin: 0; padding: 10px; text-align: center; }
-  h1 { margin: 4px 0; font-size: 20px; }
+  h1 { margin: 4px 0; font-size: 22px; }
   h2, h3 { margin: 6px 0; font-size: 16px; }
   .box { border: 1px solid #000; padding: 15px; background: #fff; margin: 10px auto; max-width: 400px; text-align: center; box-shadow: 2px 2px 0px #000; }
   .hidden { display: none !important; }
@@ -17,12 +17,18 @@
   #canvasArea { position: relative; width: 100%; min-height: 100vh; cursor: crosshair; background: #f9f9f9; }
   .painted { position: absolute; display: grid; grid-template-columns: repeat(16, 4px); grid-template-rows: repeat(16, 4px); gap: 0; pointer-events: none; }
   .painted div { width: 4px; height: 4px; }
+  /* انیمیشن قشنگ پیکسلی که از قبل داشتیم */
+  @keyframes pixelPaint { 0% { opacity: 0; transform: scale(0.2); } 60% { opacity: 1; transform: scale(1.25); } 100% { opacity: 1; transform: scale(1); } }
+  .painted .px { opacity: 0; transform: scale(0); }
+  .painted .px.paint { animation: pixelPaint .22s ease-out forwards; }
+  
   #grid { display: grid; grid-template-columns: repeat(16, 18px); gap: 1px; background: #000; width: fit-content; margin: 6px auto; }
   #grid div { width: 18px; height: 18px; background: #fff; cursor: pointer; }
   .swatch { width: 22px; height: 22px; border: 1px solid #000; cursor: pointer; display: inline-block; margin: 2px; }
+  .swatch.active { outline: 2px solid red; outline-offset: 1px; }
   .topbar { position: sticky; top: 0; width: 100%; background: #fff; border-bottom: 1px solid #000; padding: 6px; display: flex; gap: 6px; justify-content: center; z-index: 10; font-size: 12px; align-items: center; }
   .msg { color: red; font-size: 12px; margin-top: 5px; }
-  .warning { color: #d35400; font-weight: bold; font-size: 13px; margin-bottom: 10px; border: 1px solid #d35400; padding: 5px; }
+  .warning { color: #d35400; font-weight: bold; font-size: 13px; margin-bottom: 10px; border: 1px solid #d35400; padding: 5px; background: #fff3e0; }
 </style>
 </head>
 <body>
@@ -41,18 +47,31 @@
   </div>
 </div>
 
-<!-- ۲) طراحی (قفل می‌شه) -->
+<!-- ۲) طراحی (با تمام قابلیت‌های قبلی) -->
 <div id="screenDraw" class="screen hidden">
   <h1>🎨 طراحی گرافیتی</h1>
   <div class="box">
     <div class="warning">⚠️ توجه: این طرح تا اخر بازی قابل تغییر نیست! یه نقاشی خوب بکش.</div>
-    <div id="paletteRow"></div>
-    <div style="margin:10px 0;">
-      <button onclick="undo()">⬅ برگشت</button>
-      <button onclick="toggleEraser()" id="eraserBtn">🧽 پاک‌کن</button>
+    
+    <!-- پالت رنگ‌ها -->
+    <div id="paletteRow" style="margin-bottom: 5px;"></div>
+    
+    <!-- رنگ سفارشی -->
+    <div style="margin-bottom: 10px;">
+      <label style="font-size:12px">رنگ دلخواه:</label>
+      <input type="color" id="customColor" value="#ff0066" onchange="pickCustom()">
     </div>
+
+    <!-- ابزارها -->
+    <div style="margin-bottom: 10px;">
+      <button onclick="undo()" title="Ctrl+Z">⬅ برگشت</button>
+      <button onclick="redo()" title="Ctrl+Y">➡ جلو</button>
+      <button onclick="toggleEraser()" id="eraserBtn">🧽 پاک‌کن</button>
+      <button onclick="clearGrid()">🗑 همه</button>
+    </div>
+
     <div id="grid"></div>
-    <button onclick="submitGraffiti()" id="submitBtn" style="margin-top:8px;padding:6px 16px" disabled>✔ ثبت نهایی</button>
+    <button onclick="submitGraffiti()" id="submitBtn" style="margin-top:12px; padding:8px 16px; font-weight:bold;" disabled>حداقل ۵ پیکسل رنگ کن</button>
   </div>
 </div>
 
@@ -130,7 +149,7 @@ const TOTAL = GRID_SIZE * GRID_SIZE;
 const WHITE = '#ffffff';
 const MIN_PIXELS = 5;
 
-let currentUser = null; // { id, name, gangId, draft, gang }
+let currentUser = null;
 let currentColor = '#000000';
 let gridData = Array(TOTAL).fill(WHITE);
 let history = [];
@@ -138,7 +157,8 @@ let historyIndex = -1;
 let eraserMode = false;
 let cooldownUntil = 0;
 
-const PALETTE = ['#000000','#e74c3c','#e67e22','#f1c40f','#2ecc71','#1abc9c','#3498db','#9b59b6','#e84393','#7f8c8d'];
+// پالت رنگ‌های قشنگ
+const PALETTE = ['#000000','#e74c3c','#e67e22','#f1c40f','#2ecc71','#1abc9c','#3498db','#9b59b6','#e84393','#8d5524','#7f8c8d'];
 
 function $(id) { return document.getElementById(id); }
 function show(id) { $(id).classList.remove('hidden'); $(id).style.display = 'flex'; }
@@ -189,11 +209,11 @@ async function fetchUserData() {
 function checkWhereToGo() {
   hide('screenAuth');
   if (!currentUser.draft) {
-    openDraw(); // طرح نداره، برو بکش
+    openDraw(); 
   } else if (currentUser.gangId) {
-    enterGame(); // گنگ داره، برو تو بازی
+    enterGame(); 
   } else {
-    hide('screenDraw'); show('screenChoice'); // طرح داره ولی گنگ نداره، بپرس
+    hide('screenDraw'); show('screenChoice'); 
   }
 }
 
@@ -204,6 +224,7 @@ function openDraw() {
   buildPalette();
   gridData = Array(TOTAL).fill(WHITE);
   history = [ [...gridData] ]; historyIndex = 0;
+  eraserMode = false; $('eraserBtn').style.background = '';
   buildGrid(); updateDrawStatus();
 }
 
@@ -211,10 +232,24 @@ function buildPalette() {
   const row = $('paletteRow'); row.innerHTML = '';
   PALETTE.forEach(c => {
     const d = document.createElement('div');
-    d.className = 'swatch'; d.style.background = c;
-    d.onclick = () => { currentColor = c; eraserMode = false; $('eraserBtn').style.background = ''; };
+    d.className = 'swatch' + (c === currentColor ? ' active' : '');
+    d.style.background = c;
+    d.onclick = () => { 
+      currentColor = c; 
+      eraserMode = false; 
+      $('eraserBtn').style.background = '';
+      document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+      d.classList.add('active');
+    };
     row.appendChild(d);
   });
+}
+
+function pickCustom() {
+  currentColor = $('customColor').value;
+  eraserMode = false;
+  $('eraserBtn').style.background = '';
+  document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
 }
 
 function buildGrid() {
@@ -226,6 +261,16 @@ function buildGrid() {
       const newColor = eraserMode ? WHITE : currentColor;
       gridData[i] = newColor; cell.style.background = newColor;
       pushHistory(); updateDrawStatus();
+    };
+    // قابلیت انتخاب رنگ از خونه با کلیک راست
+    cell.oncontextmenu = (e) => {
+      e.preventDefault();
+      if (gridData[i].toLowerCase() !== WHITE) {
+        currentColor = gridData[i];
+        eraserMode = false; $('eraserBtn').style.background = '';
+        document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+        $('customColor').value = currentColor;
+      }
     };
     g.appendChild(cell);
   }
@@ -239,6 +284,7 @@ function toggleEraser() {
 function pushHistory() {
   history = history.slice(0, historyIndex + 1);
   history.push([...gridData]);
+  if (history.length > 100) history.shift();
   historyIndex = history.length - 1;
 }
 
@@ -247,6 +293,27 @@ function undo() {
   historyIndex--; gridData = [...history[historyIndex]];
   refreshGrid(); updateDrawStatus();
 }
+
+function redo() {
+  if (historyIndex >= history.length - 1) return;
+  historyIndex++; gridData = [...history[historyIndex]];
+  refreshGrid(); updateDrawStatus();
+}
+
+function clearGrid() {
+  gridData = Array(TOTAL).fill(WHITE);
+  pushHistory(); refreshGrid(); updateDrawStatus();
+}
+
+// کلیدهای میانبر
+document.addEventListener('keydown', (e) => {
+  if (!$('screenDraw') || $('screenDraw').classList.contains('hidden')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault(); if (e.shiftKey) redo(); else undo();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+    e.preventDefault(); redo();
+  }
+});
 
 function refreshGrid() {
   const cells = $('grid').children;
@@ -259,7 +326,7 @@ function updateDrawStatus() {
   $('submitBtn').textContent = n < MIN_PIXELS ? `حداقل ${MIN_PIXELS} پیکسل رنگ کن` : `✔ ثبت نهایی`;
 }
 
-/* --- ثبت طرح و پرسش --- */
+/* --- ثبت طرح --- */
 async function submitGraffiti() {
   await fetch(`${API_URL}/api/draft`, {
     method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -273,13 +340,15 @@ function chooseSolo() {
   enterGame();
 }
 
+/* --- گنگ --- */
 function showGangMenu() {
   hide('screenChoice'); show('screenGang');
   $('gangNoGang').classList.remove('hidden');
   $('gangHasGang').classList.add('hidden');
+  $('gangCreateMsg').textContent = '';
+  $('joinMsg').textContent = '';
 }
 
-/* --- گنگ --- */
 async function createGang() {
   const name = $('gangName').value;
   const isPublic = $('gangType').value === '1';
@@ -314,9 +383,11 @@ async function joinGang() {
       await fetchUserData();
       enterGame();
     } else {
+      $('joinMsg').style.color = 'green';
       $('joinMsg').textContent = 'درخواست ارسال شد. منتظر تایید مدیر باش.';
     }
   } else {
+    $('joinMsg').style.color = 'red';
     $('joinMsg').textContent = data.error;
   }
 }
@@ -355,11 +426,22 @@ function paintAt(x, y, pixels, username) {
   el.style.left = x + 'px';
   el.style.top = y + 'px';
   el.title = `کشیده شده توسط: ${username}`;
-  pixels.forEach(c => {
-    const d = document.createElement('div');
-    d.style.background = c.toLowerCase() === WHITE ? 'transparent' : c;
-    el.appendChild(d);
-  });
+
+  for (let i = 0; i < pixels.length; i++) {
+    const color = pixels[i];
+    const cell = document.createElement('div');
+    cell.className = 'px';
+    const isWhite = color.toLowerCase() === WHITE;
+    cell.style.background = isWhite ? 'transparent' : color;
+    
+    if (!isWhite) {
+      const col = i % GRID_SIZE; const row = Math.floor(i / GRID_SIZE);
+      const delay = ((GRID_SIZE - 1 - col) * 18) + (row * 6);
+      cell.style.animationDelay = delay + 'ms';
+      requestAnimationFrame(() => cell.classList.add('paint'));
+    }
+    el.appendChild(cell);
+  }
   $('canvasArea').appendChild(el);
 }
 
