@@ -5,17 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>🎨 دیوار گرافیتی آنلاین</title>
 <style>
+  * { box-sizing: border-box; }
   body { font-family: monospace; background: #eee; margin: 0; padding: 10px; text-align: center; }
   h1 { margin: 4px 0; font-size: 22px; }
-  .box { border: 1px solid #000; padding: 15px; background: #fff; margin: 10px auto; max-width: 400px; text-align: center; box-shadow: 2px 2px 0px #000; }
+  .box { border: 1px solid #000; padding: 15px; background: #fff; margin: 10px auto; max-width: 420px; text-align: center; box-shadow: 2px 2px 0px #000; }
   .hidden { display: none !important; }
   input, button, select { font-family: monospace; margin: 3px; padding: 6px; cursor: pointer; border: 1px solid #000; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  button.loading { background: #fff3cd !important; }
+  button.success { background: #d4edda !important; }
+  button.error   { background: #f8d7da !important; }
   .screen { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #eee; z-index: 1; }
   #canvasScreen { background: #fff; justify-content: flex-start; padding: 0; display: none; }
-  #canvasArea { position: relative; width: 100%; min-height: 100vh; cursor: crosshair; background: #f9f9f9; }
-  
-  .painted { position: absolute; display: grid; grid-template-columns: repeat(16, 4px); grid-template-rows: repeat(16, 4px); gap: 0; pointer-events: none; }
+  #canvasArea { position: relative; width: 100%; min-height: 100vh; cursor: crosshair; background: #f9f9f9; z-index: 1; overflow: hidden; }
+
+  .painted { position: absolute; display: grid; grid-template-columns: repeat(16, 4px); grid-template-rows: repeat(16, 4px); gap: 0; pointer-events: none; z-index: 2; }
   .painted div { width: 4px; height: 4px; }
   @keyframes pixelPaint { 0% { opacity: 0; transform: scale(0.2); } 60% { opacity: 1; transform: scale(1.25); } 100% { opacity: 1; transform: scale(1); } }
   .painted .px { opacity: 0; transform: scale(0); }
@@ -25,16 +29,21 @@
   #grid div { width: 18px; height: 18px; background: #fff; cursor: pointer; }
   .swatch { width: 22px; height: 22px; border: 1px solid #000; cursor: pointer; display: inline-block; margin: 2px; }
   .swatch.active { outline: 2px solid red; outline-offset: 1px; }
-  
+
   .topbar { position: sticky; top: 0; width: 100%; background: #fff; border-bottom: 1px solid #000; padding: 6px; display: flex; gap: 6px; justify-content: center; z-index: 10; font-size: 12px; align-items: center; }
   .msg { color: red; font-size: 12px; margin-top: 5px; }
   .warning { color: #d35400; font-weight: bold; font-size: 13px; margin-bottom: 10px; border: 1px solid #d35400; padding: 5px; background: #fff3e0; }
   .tab-btn { background: #ddd; border: 1px solid #000; padding: 8px 15px; cursor: pointer; }
   .tab-btn.active { background: #fff; font-weight: bold; box-shadow: inset 0 -2px 0 #000; }
-  .member-item { display: flex; justify-content: space-between; border-bottom: 1px dashed #999; padding: 4px 0; font-size: 13px; }
+  .member-item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed #999; padding: 4px 0; font-size: 13px; gap: 4px; }
+  .req-item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed #999; padding: 4px 0; font-size: 12px; gap: 4px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #000; color: #fff; padding: 8px 16px; border-radius: 4px; z-index: 9999; font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
+
+<div id="toast" class="toast"></div>
 
 <!-- ۱) ورود / ثبت‌نام -->
 <div id="screenAuth" class="screen">
@@ -47,13 +56,13 @@
     <div id="loginForm">
       <input id="loginName" placeholder="اسم">
       <input id="loginPass" type="password" placeholder="رمز">
-      <br><button onclick="doLogin()">ورود به بازی</button><p id="loginMsg" class="msg"></p>
+      <br><button onclick="doLogin(this)">ورود به بازی</button><p id="loginMsg" class="msg"></p>
     </div>
     <div id="registerForm" class="hidden">
       <input id="regName" placeholder="اسم">
       <input id="regPass1" type="password" placeholder="رمز">
       <input id="regPass2" type="password" placeholder="تکرار رمز">
-      <br><button onclick="doRegister()">ساخت اکانت</button><p id="regMsg" class="msg"></p>
+      <br><button onclick="doRegister(this)">ساخت اکانت</button><p id="regMsg" class="msg"></p>
     </div>
   </div>
 </div>
@@ -66,13 +75,13 @@
     <div id="paletteRow"></div>
     <div style="margin-bottom: 10px;"><input type="color" id="customColor" value="#ff0066" onchange="pickCustom()"></div>
     <div>
-      <button onclick="undo()">⬅ برگشت</button>
-      <button onclick="redo()">➡ جلو</button>
-      <button onclick="toggleEraser()" id="eraserBtn">🧽 پاک‌کن</button>
-      <button onclick="clearGrid()">🗑 همه</button>
+      <button onclick="undo(this)">⬅ برگشت</button>
+      <button onclick="redo(this)">➡ جلو</button>
+      <button onclick="toggleEraser(this)" id="eraserBtn">🧽 پاک‌کن</button>
+      <button onclick="clearGrid(this)">🗑 همه</button>
     </div>
     <div id="grid"></div>
-    <button onclick="submitGraffiti()" id="submitBtn" style="margin-top:12px; padding:8px 16px; font-weight:bold;" disabled>حداقل ۵ پیکسل رنگ کن</button>
+    <button onclick="submitGraffiti(this)" id="submitBtn" style="margin-top:12px; padding:8px 16px; font-weight:bold;" disabled>حداقل ۵ پیکسل رنگ کن</button>
   </div>
 </div>
 
@@ -81,8 +90,8 @@
   <h1>چطوری کار می‌کنی؟</h1>
   <div class="box">
     <p>طرح تو ذخیره شد. حالا تنها کار می‌کنی یا می‌خوای گنگ بسازی/عضو شی؟</p>
-    <button onclick="chooseSolo()" style="padding:10px 20px">🎨 تنها</button>
-    <button onclick="showGangMenu()" style="padding:10px 20px">👥 گنگ</button>
+    <button onclick="chooseSolo(this)" style="padding:10px 20px">🎨 تنها</button>
+    <button onclick="showGangMenu(this)" style="padding:10px 20px">👥 گنگ</button>
   </div>
 </div>
 
@@ -94,29 +103,29 @@
       <h3>ساخت گنگ جدید</h3>
       <input id="gangName" placeholder="اسم گنگ">
       <select id="gangType"><option value="1">🌍 آزاد</option><option value="0">🔒 خصوصی</option></select>
-      <br><button onclick="createGang()">ساخت گنگ</button><p id="gangCreateMsg" class="msg"></p>
+      <br><button onclick="createGang(this)">ساخت گنگ</button><p id="gangCreateMsg" class="msg"></p>
       <hr>
       <h3>عضویت در گنگ</h3>
       <input id="joinGangName" placeholder="اسم گنگ">
-      <button onclick="joinGang()">درخواست/عضویت</button><p id="joinMsg" class="msg"></p>
+      <button onclick="joinGang(this)">درخواست/عضویت</button><p id="joinMsg" class="msg"></p>
     </div>
-    
+
     <div id="gangHasGang" class="hidden">
       <h3>مدیریت گنگ: <span id="myGangName"></span></h3>
       <div id="gangRequestsBox" class="hidden" style="margin:10px 0; border:1px dashed #000; padding:5px;">
         <p>درخواست‌های عضویت:</p>
-        <ul id="reqList" style="list-style:none; padding:0; text-align:right;"></ul>
+        <ul id="reqList" style="list-style:none; padding:0; text-align:right; margin:0;"></ul>
       </div>
       <div style="text-align:right; margin:10px 0;">
         <p>اعضای گنگ:</p>
         <div id="memberList"></div>
       </div>
       <div style="margin-top:10px;">
-        <button onclick="enterGame()" style="padding:6px 12px;">🚀 برو به دیوار بازی</button>
-        <button onclick="deleteGang()" class="danger" style="padding:6px 12px; color:red;">🗑 حذف گنگ</button>
+        <button onclick="enterGame(this)" style="padding:6px 12px;">🚀 برو به دیوار بازی</button>
+        <button onclick="deleteGang(this)" class="danger" style="padding:6px 12px; color:red;">🗑 حذف گنگ</button>
       </div>
     </div>
-    <button onclick="hide('screenGang'); show('screenChoice')" style="margin-top:15px">بازگشت</button>
+    <button onclick="backToChoice(this)" style="margin-top:15px">بازگشت</button>
   </div>
 </div>
 
@@ -127,8 +136,8 @@
     <span id="myGangTag" class="hidden" style="color:#2980b9;">(گنگ)</span>
     <span id="cooldownPill" style="font-size:11px; background:#e0ffe0; padding:2px 5px;">آماده ✅</span>
     <span class="spacer" style="flex:1;"></span>
-    <button onclick="showLeaderboard()">🏆 لیدربورد</button>
-    <button onclick="doLogout()">خروج</button>
+    <button onclick="showLeaderboard(this)">🏆 لیدربورد</button>
+    <button onclick="doLogout(this)">خروج</button>
   </div>
   <div id="canvasArea"></div>
 </div>
@@ -140,131 +149,409 @@
     <h3>بهترین بازیکنان:</h3><ol id="lbUsers"></ol>
     <h3>قوی‌ترین گنگ‌ها:</h3><ol id="lbGangs"></ol>
   </div>
-  <button onclick="hide('screenLeaderboard'); show('screenCanvas')">بازگشت</button>
+  <button onclick="backFromLeaderboard(this)">بازگشت</button>
 </div>
 
 <script>
+/* ============================================================
+   تنظیمات پایه
+============================================================ */
 const API_URL = window.location.origin;
-const GRID_SIZE = 16; const TOTAL = GRID_SIZE * GRID_SIZE; const WHITE = '#ffffff'; const MIN_PIXELS = 5;
-let currentUser = null; let currentColor = '#000000'; let gridData = Array(TOTAL).fill(WHITE);
-let history = []; let historyIndex = -1; let eraserMode = false; let cooldownUntil = 0; let canvasMode = 'solo';
+const GRID_SIZE = 16;
+const TOTAL = GRID_SIZE * GRID_SIZE;
+const WHITE = '#ffffff';
+const MIN_PIXELS = 5;
+const PIXEL_ANIM_DELAY = 6;
+const PIXEL_ANIM_STEP = 18;
+
+let currentUser = null;
+let currentColor = '#000000';
+let gridData = Array(TOTAL).fill(WHITE);
+let history = [];
+let historyIndex = -1;
+let eraserMode = false;
+let cooldownUntil = 0;
+let cooldownTimer = null;
+let canvasMode = 'solo';
+
 const PALETTE = ['#000000','#e74c3c','#e67e22','#f1c40f','#2ecc71','#1abc9c','#3498db','#9b59b6','#e84393','#8d5524','#7f8c8d'];
 
+/* ============================================================
+   ابزارک‌ها
+============================================================ */
 function $(id) { return document.getElementById(id); }
-function show(id) { $(id).classList.remove('hidden'); $(id).style.display = 'flex'; }
-function hide(id) { $(id).classList.add('hidden'); $(id).style.display = 'none'; }
+function show(id) { const el = $(id); if (!el) return; el.classList.remove('hidden'); el.style.display = 'flex'; }
+function hide(id) { const el = $(id); if (!el) return; el.classList.add('hidden'); el.style.display = 'none'; }
 
+function toast(msg, ms = 2200) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ============================================================
+   سیستم Loading روی همه دکمه‌ها
+============================================================ */
+const BTN_LOADING_TEXT = '⏳ صبر کنید...';
+const BTN_SUCCESS_TEXT = '✔ انجام شد';
+const BTN_ERROR_TEXT = '✖ خطا';
+
+function setBtnLoading(btn, text) {
+  if (!btn) return;
+  if (!btn.dataset.originalText) btn.dataset.originalText = btn.textContent;
+  btn.dataset.state = 'loading';
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btn.classList.remove('success', 'error');
+  btn.textContent = text || BTN_LOADING_TEXT;
+}
+
+function setBtnResult(btn, ok, finalText) {
+  if (!btn) return;
+  btn.dataset.state = ok ? 'success' : 'error';
+  btn.classList.remove('loading');
+  btn.classList.add(ok ? 'success' : 'error');
+  btn.textContent = finalText || (ok ? BTN_SUCCESS_TEXT : BTN_ERROR_TEXT);
+  setTimeout(() => {
+    if (!btn.dataset.originalText) return;
+    btn.textContent = btn.dataset.originalText;
+    btn.classList.remove('success', 'error');
+    btn.disabled = false;
+    btn.dataset.state = '';
+  }, 1200);
+}
+
+/**
+ * هر تابع async که دکمه می‌گیره، می‌تونه از این helper استفاده کنه.
+ * خودش loading، success/error و unlock رو مدیریت می‌کنه.
+ */
+async function withButton(btn, fn) {
+  if (!btn) { try { return await fn(); } catch (e) { console.error(e); toast('خطا: ' + e.message); return; } }
+  if (btn.dataset.state === 'loading') return; // جلوگیری از دابل کلیک
+  setBtnLoading(btn);
+  try {
+    const result = await fn();
+    setBtnResult(btn, true);
+    return result;
+  } catch (err) {
+    console.error(err);
+    toast('خطا: ' + (err.message || err));
+    setBtnResult(btn, false);
+    throw err;
+  }
+}
+
+/* ============================================================
+   Auth
+============================================================ */
 function switchAuthTab(tab) {
-  if (tab === 'login') { $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden'); $('tabLogin').classList.add('active'); $('tabRegister').classList.remove('active'); }
-  else { $('loginForm').classList.add('hidden'); $('registerForm').classList.remove('hidden'); $('tabLogin').classList.remove('active'); $('tabRegister').classList.add('active'); }
+  if (tab === 'login') {
+    $('loginForm').classList.remove('hidden');
+    $('registerForm').classList.add('hidden');
+    $('tabLogin').classList.add('active');
+    $('tabRegister').classList.remove('active');
+  } else {
+    $('loginForm').classList.add('hidden');
+    $('registerForm').classList.remove('hidden');
+    $('tabLogin').classList.remove('active');
+    $('tabRegister').classList.add('active');
+  }
 }
 
-async function doRegister() {
-  const name = $('regName').value.trim(); const pass1 = $('regPass1').value; const pass2 = $('regPass2').value; const msg = $('regMsg');
-  msg.style.color = 'blue'; msg.textContent = '...';
-  if (name.length < 2) { msg.style.color = 'red'; msg.textContent = 'اسم حداقل ۲ حرف باشه'; return; }
-  if (pass1.length < 2) { msg.style.color = 'red'; msg.textContent = 'رمز خیلی کوتاهه'; return; }
-  if (pass1 !== pass2) { msg.style.color = 'red'; msg.textContent = 'رمزها یکسان نیستن!'; return; }
-  try {
-    const res = await fetch(`${API_URL}/api/register`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username: name, password: pass1 }) });
+async function doRegister(btn) {
+  return withButton(btn, async () => {
+    const name = $('regName').value.trim();
+    const pass1 = $('regPass1').value;
+    const pass2 = $('regPass2').value;
+    const msg = $('regMsg');
+    msg.style.color = 'blue'; msg.textContent = '...';
+
+    if (name.length < 2) throw new Error('اسم حداقل ۲ حرف باشه');
+    if (pass1.length < 2) throw new Error('رمز خیلی کوتاهه');
+    if (pass1 !== pass2) throw new Error('رمزها یکسان نیستن!');
+
+    const res = await fetch(`${API_URL}/api/register`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ username: name, password: pass1 })
+    });
     if (!res.ok) throw new Error(`سرور ارور داد (کد ${res.status})`);
     const data = await res.json();
-    if (data.ok) { currentUser = { id: data.userId, name: data.username }; await fetchUserData(); checkWhereToGo(); }
-    else { msg.style.color = 'red'; msg.textContent = data.error; }
-  } catch (err) { msg.style.color = 'red'; msg.textContent = 'مشکل: ' + err.message; }
+    if (!data.ok) throw new Error(data.error || 'ثبت‌نام ناموفق');
+
+    currentUser = { id: data.userId, name: data.username };
+    await fetchUserData();
+    msg.style.color = 'green'; msg.textContent = '✔ خوش اومدی!';
+    checkWhereToGo();
+  }).catch(err => {
+    const msg = $('regMsg');
+    if (msg) { msg.style.color = 'red'; msg.textContent = err.message; }
+  });
 }
 
-async function doLogin() {
-  const name = $('loginName').value.trim(); const pass = $('loginPass').value; const msg = $('loginMsg');
-  msg.style.color = 'blue'; msg.textContent = '...';
-  if (!name || !pass) { msg.style.color = 'red'; msg.textContent = 'اسم و رمز رو پر کن!'; return; }
-  try {
-    const res = await fetch(`${API_URL}/api/login`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username: name, password: pass }) });
+async function doLogin(btn) {
+  return withButton(btn, async () => {
+    const name = $('loginName').value.trim();
+    const pass = $('loginPass').value;
+    const msg = $('loginMsg');
+    msg.style.color = 'blue'; msg.textContent = '...';
+
+    if (!name || !pass) throw new Error('اسم و رمز رو پر کن!');
+
+    const res = await fetch(`${API_URL}/api/login`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ username: name, password: pass })
+    });
     if (!res.ok) throw new Error(`سرور ارور داد (کد ${res.status})`);
     const data = await res.json();
-    if (data.ok) { currentUser = { id: data.userId, name: data.username }; await fetchUserData(); checkWhereToGo(); }
-    else { msg.style.color = 'red'; msg.textContent = data.error; }
-  } catch (err) { msg.style.color = 'red'; msg.textContent = 'مشکل: ' + err.message; }
+    if (!data.ok) throw new Error(data.error || 'ورود ناموفق');
+
+    currentUser = { id: data.userId, name: data.username };
+    await fetchUserData();
+    msg.style.color = 'green'; msg.textContent = '✔ خوش اومدی!';
+    checkWhereToGo();
+  }).catch(err => {
+    const msg = $('loginMsg');
+    if (msg) { msg.style.color = 'red'; msg.textContent = err.message; }
+  });
 }
 
 async function fetchUserData() {
-  const res = await fetch(`${API_URL}/api/user/${currentUser.id}`); const data = await res.json();
-  currentUser.draft = data.draft; currentUser.gangId = data.user.gang_id; currentUser.gang = data.gang;
+  const res = await fetch(`${API_URL}/api/user/${currentUser.id}`);
+  if (!res.ok) throw new Error(`کاربر پیدا نشد (کد ${res.status})`);
+  const data = await res.json();
+  currentUser.draft = data.draft || null;
+  currentUser.gangId = data.user?.gang_id ?? null;
+  currentUser.gang = data.gang || null;
 }
 
 function checkWhereToGo() {
   hide('screenAuth');
-  if (!currentUser.draft) { openDraw(); } 
-  else if (currentUser.gangId) { showGangMenu(); } 
-  else { hide('screenDraw'); show('screenChoice'); }
+  if (!currentUser.draft) {
+    openDraw();
+  } else if (currentUser.gangId && currentUser.gang) {
+    showGangMenu();
+  } else {
+    hide('screenDraw');
+    show('screenChoice');
+  }
 }
 
+/* ============================================================
+   Draw
+============================================================ */
 function openDraw() {
   hide('screenAuth'); hide('screenChoice'); hide('screenGang'); show('screenDraw');
-  buildPalette(); gridData = Array(TOTAL).fill(WHITE); history = [ [...gridData] ]; historyIndex = 0;
-  eraserMode = false; $('eraserBtn').style.background = ''; buildGrid(); updateDrawStatus();
+  buildPalette();
+  gridData = Array(TOTAL).fill(WHITE);
+  history = [ [...gridData] ];
+  historyIndex = 0;
+  eraserMode = false;
+  $('eraserBtn').style.background = '';
+  buildGrid();
+  updateDrawStatus();
 }
 
 function buildPalette() {
-  const row = $('paletteRow'); row.innerHTML = '';
+  const row = $('paletteRow');
+  row.innerHTML = '';
   PALETTE.forEach(c => {
-    const d = document.createElement('div'); d.className = 'swatch' + (c === currentColor ? ' active' : ''); d.style.background = c;
-    d.onclick = () => { currentColor = c; eraserMode = false; $('eraserBtn').style.background = ''; document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active')); d.classList.add('active'); };
+    const d = document.createElement('div');
+    d.className = 'swatch' + (c === currentColor ? ' active' : '');
+    d.style.background = c;
+    d.onclick = () => {
+      currentColor = c; eraserMode = false;
+      $('eraserBtn').style.background = '';
+      document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+      d.classList.add('active');
+    };
     row.appendChild(d);
   });
 }
-function pickCustom() { currentColor = $('customColor').value; eraserMode = false; $('eraserBtn').style.background = ''; document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active')); }
+
+function pickCustom() {
+  currentColor = $('customColor').value;
+  eraserMode = false;
+  $('eraserBtn').style.background = '';
+  document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+}
+
 function buildGrid() {
-  const g = $('grid'); g.innerHTML = '';
+  const g = $('grid');
+  g.innerHTML = '';
   for (let i = 0; i < TOTAL; i++) {
-    const cell = document.createElement('div'); cell.style.background = gridData[i];
-    cell.onclick = () => { const newColor = eraserMode ? WHITE : currentColor; gridData[i] = newColor; cell.style.background = newColor; pushHistory(); updateDrawStatus(); };
-    cell.oncontextmenu = (e) => { e.preventDefault(); if (gridData[i].toLowerCase() !== WHITE) { currentColor = gridData[i]; eraserMode = false; $('eraserBtn').style.background = ''; document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active')); $('customColor').value = currentColor; } };
+    const cell = document.createElement('div');
+    cell.style.background = gridData[i];
+    cell.onclick = () => {
+      const newColor = eraserMode ? WHITE : currentColor;
+      gridData[i] = newColor;
+      cell.style.background = newColor;
+      pushHistory();
+      updateDrawStatus();
+    };
+    cell.oncontextmenu = (e) => {
+      e.preventDefault();
+      if (gridData[i].toLowerCase() !== WHITE) {
+        currentColor = gridData[i];
+        eraserMode = false;
+        $('eraserBtn').style.background = '';
+        document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+        $('customColor').value = currentColor;
+      }
+    };
     g.appendChild(cell);
   }
 }
-function toggleEraser() { eraserMode = !eraserMode; $('eraserBtn').style.background = eraserMode ? '#ffe0a0' : ''; }
-function pushHistory() { history = history.slice(0, historyIndex + 1); history.push([...gridData]); if (history.length > 100) history.shift(); historyIndex = history.length - 1; }
-function undo() { if (historyIndex > 0) { historyIndex--; gridData = [...history[historyIndex]]; refreshGrid(); updateDrawStatus(); } }
-function redo() { if (historyIndex < history.length - 1) { historyIndex++; gridData = [...history[historyIndex]]; refreshGrid(); updateDrawStatus(); } }
-function clearGrid() { gridData = Array(TOTAL).fill(WHITE); pushHistory(); refreshGrid(); updateDrawStatus(); }
-function refreshGrid() { const cells = $('grid').children; for (let i = 0; i < TOTAL; i++) cells[i].style.background = gridData[i]; }
+
+function toggleEraser(btn) {
+  withButton(btn, async () => {
+    eraserMode = !eraserMode;
+    $('eraserBtn').style.background = eraserMode ? '#ffe0a0' : '';
+  });
+}
+
+function pushHistory() {
+  history = history.slice(0, historyIndex + 1);
+  history.push([...gridData]);
+  if (history.length > 100) history.shift();
+  historyIndex = history.length - 1;
+}
+
+function undo(btn) {
+  withButton(btn, async () => {
+    if (historyIndex > 0) {
+      historyIndex--;
+      gridData = [...history[historyIndex]];
+      refreshGrid();
+      updateDrawStatus();
+    }
+  });
+}
+
+function redo(btn) {
+  withButton(btn, async () => {
+    if (historyIndex < history.length - 1) {
+      historyIndex++;
+      gridData = [...history[historyIndex]];
+      refreshGrid();
+      updateDrawStatus();
+    }
+  });
+}
+
+function clearGrid(btn) {
+  withButton(btn, async () => {
+    gridData = Array(TOTAL).fill(WHITE);
+    pushHistory();
+    refreshGrid();
+    updateDrawStatus();
+  });
+}
+
+function refreshGrid() {
+  const cells = $('grid').children;
+  for (let i = 0; i < TOTAL; i++) {
+    if (cells[i]) cells[i].style.background = gridData[i];
+  }
+}
+
 function updateDrawStatus() {
   const n = gridData.filter(c => c.toLowerCase() !== WHITE).length;
-  $('submitBtn').disabled = n < MIN_PIXELS; $('submitBtn').textContent = n < MIN_PIXELS ? `حداقل ${MIN_PIXELS} پیکسل رنگ کن` : `✔ ثبت نهایی`;
+  const btn = $('submitBtn');
+  if (!btn) return;
+  btn.disabled = n < MIN_PIXELS;
+  btn.textContent = n < MIN_PIXELS ? `حداقل ${MIN_PIXELS} پیکسل رنگ کن` : `✔ ثبت نهایی`;
+  btn.dataset.originalText = btn.textContent;
 }
 
-async function submitGraffiti() {
-  await fetch(`${API_URL}/api/draft`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ userId: currentUser.id, pixels: gridData }) });
-  currentUser.draft = gridData; hide('screenDraw'); show('screenChoice');
+async function submitGraffiti(btn) {
+  return withButton(btn, async () => {
+    if (!currentUser || !currentUser.id) throw new Error('اول لاگین کن');
+    const n = gridData.filter(c => c.toLowerCase() !== WHITE).length;
+    if (n < MIN_PIXELS) throw new Error(`حداقل ${MIN_PIXELS} پیکسل رنگ کن`);
+
+    const res = await fetch(`${API_URL}/api/draft`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ userId: currentUser.id, pixels: gridData })
+    });
+    if (!res.ok) throw new Error(`ذخیره نشد (کد ${res.status})`);
+    const data = await res.json().catch(() => ({}));
+    if (data.ok === false) throw new Error(data.error || 'ذخیره نشد');
+
+    currentUser.draft = [...gridData];
+    hide('screenDraw');
+    show('screenChoice');
+    toast('✔ طرح ذخیره شد');
+  });
 }
 
-function chooseSolo() { canvasMode = 'solo'; enterGame(); }
+/* ============================================================
+   Choice
+============================================================ */
+function chooseSolo(btn) {
+  withButton(btn, async () => {
+    canvasMode = 'solo';
+    enterGame();
+  });
+}
 
-/* --- گنگ --- */
-async function showGangMenu() {
-  hide('screenChoice'); show('screenGang');
-  if (currentUser.gangId) {
-    $('gangNoGang').classList.add('hidden'); $('gangHasGang').classList.remove('hidden');
-    $('myGangName').textContent = currentUser.gang.name;
-    await loadGangManagement();
-  } else {
-    $('gangNoGang').classList.remove('hidden'); $('gangHasGang').classList.add('hidden');
-    $('gangCreateMsg').textContent = ''; $('joinMsg').textContent = '';
-  }
+function backToChoice(btn) {
+  withButton(btn, async () => {
+    hide('screenGang');
+    show('screenChoice');
+  });
+}
+
+/* ============================================================
+   Gang
+============================================================ */
+async function showGangMenu(btn) {
+  return withButton(btn || null, async () => {
+    hide('screenChoice');
+    hide('screenAuth');
+    show('screenGang');
+
+    if (!currentUser) throw new Error('لاگین نیستی');
+
+    // اطمینان از داشتن داده گنگ
+    if (currentUser.gangId && !currentUser.gang) {
+      await fetchUserData();
+    }
+
+    if (currentUser.gangId && currentUser.gang) {
+      $('gangNoGang').classList.add('hidden');
+      $('gangHasGang').classList.remove('hidden');
+      $('myGangName').textContent = currentUser.gang.name || '—';
+      await loadGangManagement();
+    } else {
+      $('gangNoGang').classList.remove('hidden');
+      $('gangHasGang').classList.add('hidden');
+      $('gangCreateMsg').textContent = '';
+      $('joinMsg').textContent = '';
+    }
+  }).catch(() => {});
 }
 
 async function loadGangManagement() {
   const gang = currentUser.gang;
+  if (!gang) return;
   const isLeader = gang.leader_id === currentUser.id;
-  
-  const memberList = $('memberList'); memberList.innerHTML = '';
-  gang.members.forEach(m => {
-    const div = document.createElement('div'); div.className = 'member-item';
-    div.innerHTML = `<span>${m.username} ${m.id === gang.leader_id ? '(رئیس)' : ''}</span>`;
+
+  const memberList = $('memberList');
+  memberList.innerHTML = '';
+  const members = Array.isArray(gang.members) ? gang.members : [];
+  members.forEach(m => {
+    const div = document.createElement('div');
+    div.className = 'member-item';
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = `${m.username || 'ناشناس'} ${m.id === gang.leader_id ? '(رئیس)' : ''}`;
+    div.appendChild(nameSpan);
     if (isLeader && m.id !== currentUser.id) {
-      const btn = document.createElement('button'); btn.textContent = '👑 انتقال مالکیت'; btn.style.fontSize = '10px';
-      btn.onclick = () => transferOwnership(m.id);
+      const btn = document.createElement('button');
+      btn.textContent = '👑 انتقال مالکیت';
+      btn.style.fontSize = '10px';
+      btn.onclick = () => transferOwnership(btn, m.id);
       div.appendChild(btn);
     }
     memberList.appendChild(div);
@@ -272,114 +559,428 @@ async function loadGangManagement() {
 
   if (isLeader) {
     $('gangRequestsBox').classList.remove('hidden');
-    const res = await fetch(`${API_URL}/api/gang/${gang.id}/requests`);
-    const reqs = await res.json();
-    const reqList = $('reqList'); reqList.innerHTML = '';
-    reqs.forEach(r => {
-      const li = document.createElement('li');
-      li.innerHTML = `${r.username} <button onclick="handleRequest(${r.id}, 'accept', ${r.username})" style="font-size:10px;">✔ تایید</button>`;
-      reqList.appendChild(li);
-    });
+    try {
+      const res = await fetch(`${API_URL}/api/gang/${gang.id}/requests`);
+      if (!res.ok) throw new Error('درخواست‌ها نیومد');
+      const reqs = await res.json();
+      const reqList = $('reqList');
+      reqList.innerHTML = '';
+      if (!Array.isArray(reqs) || reqs.length === 0) {
+        const li = document.createElement('li');
+        li.textContent = 'درخواستی نیست';
+        li.style.color = '#888';
+        reqList.appendChild(li);
+      } else {
+        reqs.forEach(r => {
+          const li = document.createElement('li');
+          li.className = 'req-item';
+          const span = document.createElement('span');
+          span.textContent = r.username || 'ناشناس';
+          const accept = document.createElement('button');
+          accept.textContent = '✔ تایید';
+          accept.style.fontSize = '10px';
+          accept.onclick = () => handleRequest(accept, r.id, 'accept');
+          const reject = document.createElement('button');
+          reject.textContent = '✖ رد';
+          reject.style.fontSize = '10px';
+          reject.style.color = 'red';
+          reject.onclick = () => handleRequest(reject, r.id, 'reject');
+          li.appendChild(span);
+          li.appendChild(accept);
+          li.appendChild(reject);
+          reqList.appendChild(li);
+        });
+      }
+    } catch (err) {
+      console.warn(err);
+      const reqList = $('reqList');
+      reqList.innerHTML = `<li style="color:red;">${err.message}</li>`;
+    }
   } else {
     $('gangRequestsBox').classList.add('hidden');
   }
 }
 
-async function transferOwnership(newLeaderId) {
-  if (!confirm('مالکیت گنگ به این شخص منتقل بشه؟')) return;
-  await fetch(`${API_URL}/api/gang/transfer`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ currentLeaderId: currentUser.id, newLeaderId, gangId: currentUser.gang.id }) });
-  await fetchUserData(); await loadGangManagement();
+async function handleRequest(btn, requestId, action) {
+  return withButton(btn, async () => {
+    if (!currentUser?.gang?.id) throw new Error('گنگ نداری');
+    const res = await fetch(`${API_URL}/api/gang/request`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        gangId: currentUser.gang.id,
+        requestId,
+        action,
+        userId: currentUser.id
+      })
+    });
+    if (!res.ok) throw new Error(`سرور ارور داد (کد ${res.status})`);
+    const data = await res.json().catch(() => ({}));
+    if (data.ok === false) throw new Error(data.error || 'عملیات ناموفق');
+    toast(action === 'accept' ? '✔ تایید شد' : '✖ رد شد');
+    await fetchUserData();
+    await loadGangManagement();
+  }).catch(err => toast('خطا: ' + err.message));
 }
 
-async function deleteGang() {
-  if (!confirm('کل گنگ حذف بشه؟')) return;
-  await fetch(`${API_URL}/api/gang/delete`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ userId: currentUser.id, gangId: currentUser.gang.id }) });
-  await fetchUserData(); hide('screenGang'); show('screenChoice');
-}
-
-async function createGang() {
-  const name = $('gangName').value; const isPublic = $('gangType').value === '1';
-  if (!name) return $('gangCreateMsg').textContent = 'اسم گنگ رو بزن';
-  const res = await fetch(`${API_URL}/api/gang/create`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ userId: currentUser.id, name, isPublic, pixels: currentUser.draft }) });
-  const data = await res.json();
-  if (data.ok) { await fetchUserData(); await showGangMenu(); } else $('gangCreateMsg').textContent = data.error;
-}
-
-async function joinGang() {
-  const name = $('joinGangName').value; if (!name) return;
-  const res = await fetch(`${API_URL}/api/gang/join`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ userId: currentUser.id, gangName: name }) });
-  const data = await res.json();
-  if (data.ok) {
-    if (data.type === 'joined') { await fetchUserData(); showGangMenu(); }
-    else { $('joinMsg').style.color = 'green'; $('joinMsg').textContent = 'درخواست ارسال شد.'; }
-  } else { $('joinMsg').style.color = 'red'; $('joinMsg').textContent = data.error; }
-}
-
-function enterGame() {
-  hide('screenChoice'); hide('screenGang'); hide('screenAuth'); $('screenCanvas').style.display = 'flex';
-  $('whoami').textContent = currentUser.name;
-  if (currentUser.gangId) { $('myGangTag').classList.remove('hidden'); $('myGangTag').textContent = `(گنگ: ${currentUser.gang.name})`; canvasMode = 'gang'; }
-  else { $('myGangTag').classList.add('hidden'); canvasMode = 'solo'; }
-  $('canvasArea').onclick = onCanvasClick;
-  loadWall(); startCooldownUI();
-}
-
-async function loadWall() {
-  const area = $('canvasArea'); area.innerHTML = '';
-  const res = await fetch(`${API_URL}/api/graffiti`); const graffitis = await res.json();
-  graffitis.forEach(g => {
-    const x = Math.random() * (window.innerWidth - 100); const y = Math.random() * (window.innerHeight - 150) + 50;
-    paintAt(x, y, g.pixels, g.username, false);
+async function transferOwnership(btn, newLeaderId) {
+  return withButton(btn, async () => {
+    if (!confirm('مالکیت گنگ به این شخص منتقل بشه؟')) throw new Error('لغو شد');
+    const res = await fetch(`${API_URL}/api/gang/transfer`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        currentLeaderId: currentUser.id,
+        newLeaderId,
+        gangId: currentUser.gang.id
+      })
+    });
+    if (!res.ok) throw new Error(`سرور ارور داد (کد ${res.status})`);
+    const data = await res.json().catch(() => ({}));
+    if (data.ok === false) throw new Error(data.error || 'انتقال ناموفق');
+    await fetchUserData();
+    await loadGangManagement();
+    toast('✔ مالکیت منتقل شد');
+  }).catch(err => {
+    if (err.message !== 'لغو شد') toast('خطا: ' + err.message);
   });
 }
 
+async function deleteGang(btn) {
+  return withButton(btn, async () => {
+    if (!confirm('کل گنگ حذف بشه؟')) throw new Error('لغو شد');
+    const res = await fetch(`${API_URL}/api/gang/delete`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ userId: currentUser.id, gangId: currentUser.gang.id })
+    });
+    if (!res.ok) throw new Error(`سرور ارور داد (کد ${res.status})`);
+    const data = await res.json().catch(() => ({}));
+    if (data.ok === false) throw new Error(data.error || 'حذف ناموفق');
+
+    // ریست کامل state محلی
+    currentUser.gangId = null;
+    currentUser.gang = null;
+    await fetchUserData();
+    hide('screenGang');
+    show('screenChoice');
+    toast('✔ گنگ حذف شد');
+  }).catch(err => {
+    if (err.message !== 'لغو شد') toast('خطا: ' + err.message);
+  });
+}
+
+async function createGang(btn) {
+  return withButton(btn, async () => {
+    const name = $('gangName').value.trim();
+    const isPublic = $('gangType').value === '1';
+    const msg = $('gangCreateMsg');
+    msg.style.color = 'red'; msg.textContent = '';
+    if (!name) throw new Error('اسم گنگ رو بزن');
+    if (!currentUser?.draft) throw new Error('اول طرح گرافیتی بساز');
+
+    const res = await fetch(`${API_URL}/api/gang/create`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ userId: currentUser.id, name, isPublic, pixels: currentUser.draft })
+    });
+    if (!res.ok) throw new Error(`سرور ارور داد (کد ${res.status})`);
+    const data = await res.json().catch(() => ({}));
+    if (data.ok === false) throw new Error(data.error || 'ساخت گنگ ناموفق');
+
+    await fetchUserData();
+    await showGangMenu();
+    toast('✔ گنگ ساخته شد');
+  }).catch(err => {
+    const msg = $('gangCreateMsg');
+    if (msg) { msg.style.color = 'red'; msg.textContent = err.message; }
+  });
+}
+
+async function joinGang(btn) {
+  return withButton(btn, async () => {
+    const name = $('joinGangName').value.trim();
+    const msg = $('joinMsg');
+    msg.style.color = 'red'; msg.textContent = '';
+    if (!name) throw new Error('اسم گنگ رو بزن');
+    if (!currentUser?.id) throw new Error('لاگین نیستی');
+
+    const res = await fetch(`${API_URL}/api/gang/join`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ userId: currentUser.id, gangName: name })
+    });
+    if (!res.ok) throw new Error(`سرور ارور داد (کد ${res.status})`);
+    const data = await res.json().catch(() => ({}));
+    if (data.ok === false) throw new Error(data.error || 'عضویت ناموفق');
+
+    if (data.type === 'joined') {
+      await fetchUserData();
+      await showGangMenu();
+      toast('✔ عضو شدی');
+    } else {
+      msg.style.color = 'green';
+      msg.textContent = '✔ درخواست ارسال شد. منتظر تایید رئیس باش.';
+      toast('✔ درخواست ارسال شد');
+    }
+  }).catch(err => {
+    const msg = $('joinMsg');
+    if (msg) { msg.style.color = 'red'; msg.textContent = err.message; }
+  });
+}
+
+/* ============================================================
+   Game
+============================================================ */
+function enterGame(btn) {
+  return withButton(btn || null, async () => {
+    hide('screenChoice'); hide('screenGang'); hide('screenAuth');
+    hide('screenLeaderboard');
+    $('screenCanvas').style.display = 'flex';
+
+    if (!currentUser) throw new Error('لاگین نیستی');
+    $('whoami').textContent = currentUser.name || '—';
+
+    if (currentUser.gangId && currentUser.gang) {
+      $('myGangTag').classList.remove('hidden');
+      $('myGangTag').textContent = `(گنگ: ${currentUser.gang.name})`;
+      canvasMode = 'gang';
+    } else {
+      $('myGangTag').classList.add('hidden');
+      canvasMode = 'solo';
+    }
+
+    // اتصال کلیک به canvasArea (نه به فرزندها)
+    const area = $('canvasArea');
+    area.onclick = onCanvasClick;
+
+    startCooldownUI();
+    await loadWall();
+  }).catch(() => {});
+}
+
+async function loadWall() {
+  const area = $('canvasArea');
+  area.innerHTML = '';
+  try {
+    const res = await fetch(`${API_URL}/api/graffiti`);
+    if (!res.ok) throw new Error(`کد ${res.status}`);
+    const graffitis = await res.json();
+    if (!Array.isArray(graffitis)) return;
+
+    const W = area.clientWidth || window.innerWidth;
+    const H = area.clientHeight || window.innerHeight;
+    const PAD = 80;
+
+    graffitis.forEach(g => {
+      if (!g || !Array.isArray(g.pixels)) return;
+      const maxX = Math.max(0, W - PAD);
+      const maxY = Math.max(50, H - PAD);
+      const x = Math.random() * maxX;
+      const y = 50 + Math.random() * Math.max(0, maxY - 50);
+      paintAt(x, y, g.pixels, g.username || 'ناشناس', false);
+    });
+  } catch (err) {
+    console.warn('loadWall failed:', err);
+    toast('⚠️ دیوار لود نشد: ' + err.message);
+  }
+}
+
 async function onCanvasClick(e) {
-  if (e.target !== $('canvasArea')) return;
+  // فقط کلیک روی خود canvasArea یا فرزندش (painted با pointer-events:none)
+  const area = $('canvasArea');
+  if (!area) return;
   if (Date.now() < cooldownUntil) return;
-  const pixels = canvasMode === 'gang' ? currentUser.gang.pixels : currentUser.draft;
-  if (!pixels) return alert('طرح گرافیتی نداری');
 
-  const rect = $('canvasArea').getBoundingClientRect();
-  let x = e.clientX - rect.left - 32; let y = e.clientY - rect.top - 32;
-  x = Math.max(0, Math.min(x, $('canvasArea').clientWidth - 64)); y = Math.max(0, Math.min(y, $('canvasArea').clientHeight - 64));
+  const pixels = canvasMode === 'gang'
+    ? (currentUser?.gang?.pixels || null)
+    : (currentUser?.draft || null);
 
+  if (!Array.isArray(pixels) || pixels.length === 0) {
+    toast('⚠️ طرح گرافیتی نداری');
+    return;
+  }
+
+  const rect = area.getBoundingClientRect();
+  const W = area.clientWidth;
+  const H = area.clientHeight;
+  let x = e.clientX - rect.left - 32;
+  let y = e.clientY - rect.top - 32;
+  x = Math.max(0, Math.min(x, Math.max(0, W - 64)));
+  y = Math.max(0, Math.min(y, Math.max(0, H - 64)));
+
+  // نمایش فوری (optimistic)
   paintAt(x, y, pixels, currentUser.name, true);
-  await fetch(`${API_URL}/api/graffiti`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ userId: currentUser.id, pixels }) });
   startCooldown(60);
+
+  try {
+    const res = await fetch(`${API_URL}/api/graffiti`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ userId: currentUser.id, pixels })
+    });
+    if (!res.ok) throw new Error(`کد ${res.status}`);
+    const data = await res.json().catch(() => ({}));
+    if (data.ok === false) throw new Error(data.error || 'ثبت نشد');
+    toast('✔ کشیده شد');
+  } catch (err) {
+    toast('⚠️ ثبت نشد: ' + err.message);
+  }
 }
 
 function paintAt(x, y, pixels, username, animate) {
-  const el = document.createElement('div'); el.className = 'painted'; el.style.left = x + 'px'; el.style.top = y + 'px'; el.title = `کشیده شده توسط: ${username}`;
-  for (let i = 0; i < pixels.length; i++) {
-    const color = pixels[i]; const cell = document.createElement('div'); cell.className = 'px'; const isWhite = color.toLowerCase() === WHITE;
+  const area = $('canvasArea');
+  if (!area) return;
+  if (!Array.isArray(pixels)) return;
+
+  // اطمینان از 256 پیکسل
+  const safePixels = new Array(TOTAL).fill(WHITE);
+  for (let i = 0; i < TOTAL && i < pixels.length; i++) {
+    safePixels[i] = (typeof pixels[i] === 'string') ? pixels[i] : WHITE;
+  }
+
+  const el = document.createElement('div');
+  el.className = 'painted';
+  el.style.left = Math.max(0, x) + 'px';
+  el.style.top = Math.max(0, y) + 'px';
+  el.style.pointerEvents = 'none';
+  el.title = `کشیده شده توسط: ${username || 'ناشناس'}`;
+
+  for (let i = 0; i < TOTAL; i++) {
+    const color = safePixels[i];
+    const cell = document.createElement('div');
+    cell.className = 'px';
+    const isWhite = color.toLowerCase() === WHITE;
     cell.style.background = isWhite ? 'transparent' : color;
     if (animate && !isWhite) {
-      const col = i % GRID_SIZE; const row = Math.floor(i / GRID_SIZE);
-      const delay = ((GRID_SIZE - 1 - col) * 18) + (row * 6); cell.style.animationDelay = delay + 'ms'; requestAnimationFrame(() => cell.classList.add('paint'));
-    } else if (!isWhite) { cell.style.opacity = '1'; cell.style.transform = 'scale(1)'; }
+      const col = i % GRID_SIZE;
+      const row = Math.floor(i / GRID_SIZE);
+      const delay = ((GRID_SIZE - 1 - col) * PIXEL_ANIM_STEP) + (row * PIXEL_ANIM_DELAY);
+      cell.style.animationDelay = delay + 'ms';
+      requestAnimationFrame(() => cell.classList.add('paint'));
+    } else if (!isWhite) {
+      cell.style.opacity = '1';
+      cell.style.transform = 'scale(1)';
+    }
     el.appendChild(cell);
   }
-  $('canvasArea').appendChild(el);
+  area.appendChild(el);
 }
 
+/* ============================================================
+   Cooldown
+============================================================ */
 function startCooldown(seconds) {
   cooldownUntil = Date.now() + seconds * 1000;
-  let t = setInterval(() => {
+  if (cooldownTimer) clearInterval(cooldownTimer);
+  cooldownTimer = setInterval(() => {
     const remain = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
-    if (remain > 0) { $('cooldownPill').textContent = `⏳ ${remain} ثانیه`; $('cooldownPill').style.background = '#ffe0e0'; }
-    else { $('cooldownPill').textContent = 'آماده ✅'; $('cooldownPill').style.background = '#e0ffe0'; clearInterval(t); }
-  }, 500);
+    const pill = $('cooldownPill');
+    if (!pill) return;
+    if (remain > 0) {
+      pill.textContent = `⏳ ${remain} ثانیه`;
+      pill.style.background = '#ffe0e0';
+    } else {
+      pill.textContent = 'آماده ✅';
+      pill.style.background = '#e0ffe0';
+      clearInterval(cooldownTimer);
+      cooldownTimer = null;
+    }
+  }, 300);
 }
-function startCooldownUI() { $('cooldownPill').textContent = 'آماده ✅'; $('cooldownPill').style.background = '#e0ffe0'; }
 
-async function showLeaderboard() {
-  const res = await fetch(`${API_URL}/api/leaderboard`); const data = await res.json();
-  const lbU = $('lbUsers'); lbU.innerHTML = ''; data.users.forEach(u => { const li = document.createElement('li'); li.textContent = `${u.username} - ${u.count}`; lbU.appendChild(li); });
-  const lbG = $('lbGangs'); lbG.innerHTML = ''; data.gangs.forEach(g => { const li = document.createElement('li'); li.textContent = `${g.name} - ${g.count}`; lbG.appendChild(li); });
-  hide('screenCanvas'); show('screenLeaderboard');
+function startCooldownUI() {
+  cooldownUntil = 0;
+  if (cooldownTimer) { clearInterval(cooldownTimer); cooldownTimer = null; }
+  const pill = $('cooldownPill');
+  if (pill) {
+    pill.textContent = 'آماده ✅';
+    pill.style.background = '#e0ffe0';
+  }
 }
 
-function doLogout() { currentUser = null; $('canvasArea').innerHTML = ''; hide('screenCanvas'); show('screenAuth'); switchAuthTab('login'); }
+/* ============================================================
+   Leaderboard
+============================================================ */
+async function showLeaderboard(btn) {
+  return withButton(btn, async () => {
+    const res = await fetch(`${API_URL}/api/leaderboard`);
+    if (!res.ok) throw new Error(`کد ${res.status}`);
+    const data = await res.json();
+
+    const lbU = $('lbUsers');
+    lbU.innerHTML = '';
+    const users = Array.isArray(data?.users) ? data.users : [];
+    if (users.length === 0) {
+      const li = document.createElement('li');
+      li.textContent = 'هنوز کسی نیست';
+      lbU.appendChild(li);
+    } else {
+      users.forEach(u => {
+        const li = document.createElement('li');
+        li.textContent = `${u.username || '?'} - ${u.count ?? 0}`;
+        lbU.appendChild(li);
+      });
+    }
+
+    const lbG = $('lbGangs');
+    lbG.innerHTML = '';
+    const gangs = Array.isArray(data?.gangs) ? data.gangs : [];
+    if (gangs.length === 0) {
+      const li = document.createElement('li');
+      li.textContent = 'هنوز گنگی نیست';
+      lbG.appendChild(li);
+    } else {
+      gangs.forEach(g => {
+        const li = document.createElement('li');
+        li.textContent = `${g.name || '?'} - ${g.count ?? 0}`;
+        lbG.appendChild(li);
+      });
+    }
+
+    hide('screenCanvas');
+    show('screenLeaderboard');
+  }).catch(err => toast('خطا: ' + err.message));
+}
+
+function backFromLeaderboard(btn) {
+  withButton(btn, async () => {
+    hide('screenLeaderboard');
+    show('screenCanvas');
+  });
+}
+
+/* ============================================================
+   Logout
+============================================================ */
+function doLogout(btn) {
+  withButton(btn, async () => {
+    currentUser = null;
+    canvasMode = 'solo';
+    cooldownUntil = 0;
+    if (cooldownTimer) { clearInterval(cooldownTimer); cooldownTimer = null; }
+    gridData = Array(TOTAL).fill(WHITE);
+    history = [];
+    historyIndex = -1;
+    eraserMode = false;
+
+    const area = $('canvasArea');
+    if (area) { area.innerHTML = ''; area.onclick = null; }
+
+    hide('screenCanvas');
+    hide('screenLeaderboard');
+    show('screenAuth');
+    switchAuthTab('login');
+    toast('✔ خارج شدی');
+  }).catch(() => {});
+}
+
+/* ============================================================
+   اتصال خودکار Loading به دکمه‌های داینامیک (reqList)
+   — دکمه‌هایی که withButton دستی ندارن، اینجا پوشش داده می‌شن.
+============================================================ */
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  if (btn.dataset.state === 'loading') {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
 </script>
 </body>
 </html>
