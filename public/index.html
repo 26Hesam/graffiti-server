@@ -7,8 +7,7 @@
 <style>
   body { font-family: monospace; background: #eee; margin: 0; padding: 10px; text-align: center; }
   h1 { margin: 4px 0; font-size: 22px; }
-  h2, h3 { margin: 6px 0; font-size: 16px; }
-  .box { border: 1px solid #000; padding: 15px; background: #fff; margin: 10px auto; max-width: 450px; text-align: center; box-shadow: 2px 2px 0px #000; }
+  .box { border: 1px solid #000; padding: 15px; background: #fff; margin: 10px auto; max-width: 400px; text-align: center; box-shadow: 2px 2px 0px #000; }
   .hidden { display: none !important; }
   input, button, select { font-family: monospace; margin: 3px; padding: 6px; cursor: pointer; border: 1px solid #000; }
   button:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -32,7 +31,6 @@
   .warning { color: #d35400; font-weight: bold; font-size: 13px; margin-bottom: 10px; border: 1px solid #d35400; padding: 5px; background: #fff3e0; }
   .tab-btn { background: #ddd; border: 1px solid #000; padding: 8px 15px; cursor: pointer; }
   .tab-btn.active { background: #fff; font-weight: bold; box-shadow: inset 0 -2px 0 #000; }
-  
   .member-item { display: flex; justify-content: space-between; border-bottom: 1px dashed #999; padding: 4px 0; font-size: 13px; }
 </style>
 </head>
@@ -66,9 +64,7 @@
   <div class="box">
     <div class="warning">⚠️ توجه: این طرح تا اخر بازی قابل تغییر نیست! یه نقاشی خوب بکش.</div>
     <div id="paletteRow"></div>
-    <div style="margin-bottom: 10px;">
-      <input type="color" id="customColor" value="#ff0066" onchange="pickCustom()">
-    </div>
+    <div style="margin-bottom: 10px;"><input type="color" id="customColor" value="#ff0066" onchange="pickCustom()"></div>
     <div>
       <button onclick="undo()">⬅ برگشت</button>
       <button onclick="redo()">➡ جلو</button>
@@ -90,7 +86,7 @@
   </div>
 </div>
 
-<!-- ۴) منوی گنگ (پنل مدیریت) -->
+<!-- ۴) منوی گنگ -->
 <div id="screenGang" class="screen hidden">
   <h1>👥 گنگ</h1>
   <div class="box">
@@ -105,7 +101,6 @@
       <button onclick="joinGang()">درخواست/عضویت</button><p id="joinMsg" class="msg"></p>
     </div>
     
-    <!-- پنل مدیریت گنگ -->
     <div id="gangHasGang" class="hidden">
       <h3>مدیریت گنگ: <span id="myGangName"></span></h3>
       <div id="gangRequestsBox" class="hidden" style="margin:10px 0; border:1px dashed #000; padding:5px;">
@@ -199,7 +194,9 @@ async function fetchUserData() {
 
 function checkWhereToGo() {
   hide('screenAuth');
-  if (!currentUser.draft) openDraw(); else if (currentUser.gangId) { showGangPanel(); } else { hide('screenDraw'); show('screenChoice'); }
+  if (!currentUser.draft) { openDraw(); } 
+  else if (currentUser.gangId) { showGangMenu(); } 
+  else { hide('screenDraw'); show('screenChoice'); }
 }
 
 function openDraw() {
@@ -250,7 +247,7 @@ async function showGangMenu() {
   if (currentUser.gangId) {
     $('gangNoGang').classList.add('hidden'); $('gangHasGang').classList.remove('hidden');
     $('myGangName').textContent = currentUser.gang.name;
-    await loadGangManagement(); // لود کردن اعضا و درخواست‌ها
+    await loadGangManagement();
   } else {
     $('gangNoGang').classList.remove('hidden'); $('gangHasGang').classList.add('hidden');
     $('gangCreateMsg').textContent = ''; $('joinMsg').textContent = '';
@@ -261,7 +258,6 @@ async function loadGangManagement() {
   const gang = currentUser.gang;
   const isLeader = gang.leader_id === currentUser.id;
   
-  // لود اعضا
   const memberList = $('memberList'); memberList.innerHTML = '';
   gang.members.forEach(m => {
     const div = document.createElement('div'); div.className = 'member-item';
@@ -274,7 +270,6 @@ async function loadGangManagement() {
     memberList.appendChild(div);
   });
 
-  // لود درخواست‌ها (فقط برای رئیس)
   if (isLeader) {
     $('gangRequestsBox').classList.remove('hidden');
     const res = await fetch(`${API_URL}/api/gang/${gang.id}/requests`);
@@ -320,7 +315,6 @@ async function joinGang() {
   } else { $('joinMsg').style.color = 'red'; $('joinMsg').textContent = data.error; }
 }
 
-/* --- بازی و دیوار --- */
 function enterGame() {
   hide('screenChoice'); hide('screenGang'); hide('screenAuth'); $('screenCanvas').style.display = 'flex';
   $('whoami').textContent = currentUser.name;
@@ -350,7 +344,6 @@ async function onCanvasClick(e) {
   x = Math.max(0, Math.min(x, $('canvasArea').clientWidth - 64)); y = Math.max(0, Math.min(y, $('canvasArea').clientHeight - 64));
 
   paintAt(x, y, pixels, currentUser.name, true);
-  // ذخیره توی سرور
   await fetch(`${API_URL}/api/graffiti`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ userId: currentUser.id, pixels }) });
   startCooldown(60);
 }
